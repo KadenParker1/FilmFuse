@@ -83,6 +83,8 @@ describe('ProfileScreen', () => {
     expect(routerState.router.push).toHaveBeenCalledWith('/settings/notifications');
     await fireEvent.press(screen.getByRole('button', { name: 'Blocked people' }));
     expect(routerState.router.push).toHaveBeenCalledWith('/settings/blocked');
+    await fireEvent.press(screen.getByRole('button', { name: 'About FilmFuse' }));
+    expect(routerState.router.push).toHaveBeenCalledWith('/settings/about');
     await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
     expect(mockSignOut).toHaveBeenCalled();
     expect(screen.queryByText('Delete your account?')).toBeNull();

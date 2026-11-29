@@ -97,6 +97,7 @@ function RootNavigator() {
           <Stack.Screen name="settings/comfort" />
           <Stack.Screen name="settings/notifications" />
           <Stack.Screen name="settings/appearance" />
+          <Stack.Screen name="settings/about" />
           <Stack.Screen name="groups/new" />
           <Stack.Screen name="groups/[id]" />
           <Stack.Screen name="sessions/new" />

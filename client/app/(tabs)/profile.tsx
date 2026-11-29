@@ -110,6 +110,12 @@ export default function ProfileScreen() {
             icon={<Ionicons name="ban-outline" size={18} color={colors.text} />}
             onPress={() => router.push('/settings/blocked')}
           />
+          <Button
+            title="About FilmFuse"
+            variant="secondary"
+            icon={<Ionicons name="information-circle-outline" size={18} color={colors.text} />}
+            onPress={() => router.push('/settings/about')}
+          />
           {me.data?.isAdmin ? (
             <Button
               title="Admin"
