@@ -305,3 +305,24 @@ The overnight experiments (`docs/overnight-experiments-2026-11-19.md`) re-checke
 - **Calibration** keeps its own 1,000-movie fallback pool (`CALIBRATION_POOL_SIZE`).
 
 **Deploy:** rebuild stored vectors after deploying (model version bump).
+
+## Update 5: rating deck fitted to the user (2026-11-29)
+Owner direction: the onboarding rating deck should show movies the user has likely seen, based on their stated genres and favourites, and still include movies outside those genres so we learn more than they told us. Recommendations and user vectors are unchanged (still `hybrid-v7`); no contract change (the ML service now also reads `app.user_genre_prefs` in its taste lookup).
+
+**Deck:** two lanes, interleaved L L E L E. *Likely seen* ranks well-known movies by familiarity (votes, likeness to favourites and loved ratings, collaborative co-ratings, a liked genre, minus a disliked genre) and spreads them over genres. *Explore* deals well-known movies from genres the user didn't score 7+ (unset or middling first, stated dislikes last). Users with no stated genres and no favourites keep the old genre spread.
+
+**Offline check** (`python -m eval.experiments.cal_deck`, simulated onboarding: stated genres and 3 favourites from train, a 30-card deck answered from the user's real ratings, TMDB features from the local catalog). Seen = share of cards the user had rated; genres = distinct first genres among answered cards; outside = share of answered cards outside their 7+ genres; NDCG@10 = recommendations after onboarding + deck answers (train only), deck cards left out.
+
+| Sample | Deck | Seen | Genres | Outside | NDCG@10 |
+|---|---|---|---|---|---|
+| ml-latest-small, seed 42 (588 users) | old | 0.160 | 4.22 | 0.245 | 0.0419 |
+| | **new, 40% explore** | **0.225** | **4.68** | **0.247** | **0.0463** |
+| | likely seen only | 0.274 | 4.92 | 0.159 | 0.0450 |
+| | 60% explore | 0.199 | 4.34 | 0.281 | 0.0481 |
+| ml-latest-small, seed 7, test 0.25 (596) | old | 0.157 | 4.15 | 0.251 | 0.0472 |
+| | **new, 40% explore** | **0.226** | **4.70** | **0.244** | **0.0521** |
+| ml-32m sample s1 (2,957) | old | 0.162 | 4.24 | 0.240 | 0.0388 |
+| | **new, 40% explore** | **0.221** | **4.53** | **0.222** | **0.0398** |
+
+40% explore was chosen: about 40% more answerable cards than the old deck on every sample, more genres covered, accuracy up, and about as large a share of answers from outside the user's liked genres (more of them in absolute terms, since more cards get answered). Likely-seen only answers the most cards but mostly confirms what the user already told us; 60% explore learns more outside their genres but answers fewer cards.
+

@@ -110,12 +110,16 @@ def test_taste_from_rows() -> None:
         ("least", 30, 1, 1),
         ("dismiss", 40, 0, 0),
         ("rating", 21, 9, 0),  # a favourite also rated: listed once
+        ("genre", 878, 9, 0),  # stated genre scores: genre id in the movie_id column
+        ("genre", 27, 2, 0),
     ]
     t = taste_from_rows(rows)
     assert t.loved == [21, 20, 11, 10]
     assert t.disliked == {12, 30}
     assert t.dismissed == {40}
-    assert t.n_signals == 8  # 5 ratings + 2 favourites + 1 least favourite
+    assert t.n_signals == 8  # 5 ratings + 2 favourites + 1 least favourite (not genre scores)
+    assert t.genre_prefs == {878: 9, 27: 2}
+    assert 878 not in t.ratings and 27 not in t.ratings
 
 
 def test_taste_store_failure_is_empty() -> None:

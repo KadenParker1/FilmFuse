@@ -41,6 +41,7 @@ How it works
 from __future__ import annotations
 
 import logging
+import math
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import datetime
@@ -152,6 +153,17 @@ DIVERSITY = 0.5  # MMR penalty per unit of genre overlap with an already-picked 
 MMR_POOL = 200  # re-rank only the best N
 NO_POOL_LIMIT = 2000  # with no candidate pool, rank the N best-known movies
 CALIBRATION_POOL = 1500
+# Rating deck (calibration): a "likely seen" lane fitted to the user's stated genres and
+# favourites, interleaved with an "explore" lane from genres outside what they said they like.
+CALIBRATION_EXPLORE_SHARE = 0.4  # share of cards from the explore lane
+CALIBRATION_LIKED_MIN = 7  # a stated genre score at or above this is "liked"
+CALIBRATION_DISLIKED_MAX = 3  # ... at or below this, explored last (confirms a stated dislike)
+CAL_W_POP = 1.0  # familiarity: log vote count, normalised over the pool
+CAL_W_SIM = 1.0  # ... closest favourite / loved movie (keyword + genre Jaccard)
+CAL_W_CF = 1.0  # ... co-rated with what they love (collaborative support), when built
+CAL_W_GENRE = 0.5  # ... has a liked genre (minus the same for a disliked one)
+CAL_DIVERSITY = 0.5  # genre-overlap penalty between likely-seen picks
+CAL_LANE_POOL = 300  # likely-seen picks come from the N most familiar
 
 # ---- explanations --------------------------------------------------------------------------
 LOVE_THRESHOLD = 7.0  # a dim counts as "you love" at or above this
@@ -603,36 +615,81 @@ class ContentRecommender:
     def calibration_candidates(
         self, req: CalibrationCandidatesRequest
     ) -> CalibrationCandidatesResponse:
-        """Well-known movies (people can rate what they've seen), spread across genres, starting
-        with the genres the user has rated least so far."""
+        """The rating deck: well-known movies (people can rate what they've seen), in two lanes.
+
+        * likely seen: the most familiar movies for this user - well known, like their favourites
+          and loved ratings, co-rated with them, in a genre they said they like - spread over
+          genres so one liked genre doesn't take every card;
+        * explore: well-known movies from genres outside the liked ones (unset / middling first,
+          then disliked), least-covered genres first, so the deck learns more than what we know.
+
+        Cards alternate L L E L E ... (CALIBRATION_EXPLORE_SHARE); a lane that runs out leaves
+        its turns to the other. A user with no stated genres and no favourites gets the plain
+        genre spread (explore lane only)."""
         seen = set(req.seen_movie_ids)
         known = [m for m in self.catalog.well_known(CALIBRATION_POOL) if m.movie_id not in seen]
         if not known:
             return CalibrationCandidatesResponse(movie_ids=[])
+        taste = self.tastes.taste(req.user_id)
+        liked = {g for g, s in taste.genre_prefs.items() if s >= CALIBRATION_LIKED_MIN}
         seen_genres: Counter[int] = Counter()
         for m in self.catalog.get_many(seen).values():
             seen_genres.update(m.genre_ids)
-        queues: dict[int, list[MovieFeatures]] = {g: [] for g in GENRE_IDS}
-        for m in known:
-            if m.genre_ids:
-                queues.setdefault(m.genre_ids[0], []).append(m)
-        order = sorted(
-            (g for g in queues if queues[g]),
-            key=lambda g: (seen_genres[g], GENRE_IDS.index(g) if g in GENRE_IDS else 99),
-        )
-        picked: list[int] = []
-        taken: set[int] = set()
-        while len(picked) < req.k and any(queues[g] for g in order):
-            for g in order:
-                while queues[g] and queues[g][0].movie_id in taken:
-                    queues[g].pop(0)
-                if queues[g]:
-                    m = queues[g].pop(0)
-                    picked.append(m.movie_id)
-                    taken.add(m.movie_id)
-                    if len(picked) == req.k:
-                        break
-        return CalibrationCandidatesResponse(movie_ids=picked)
+
+        if not liked and not taste.loved:
+            return CalibrationCandidatesResponse(
+                movie_ids=_genre_spread(known, seen_genres, req.k, set(), lambda g: 0)
+            )
+        likely = self._likely_seen(known, taste, liked, req.k)
+        explore_pool = [m for m in known if not (m.genre_ids and m.genre_ids[0] in liked)]
+
+        def bucket(g: int) -> int:
+            score = taste.genre_prefs.get(g)
+            return 1 if score is not None and score <= CALIBRATION_DISLIKED_MAX else 0
+
+        explore = _genre_spread(explore_pool, seen_genres, req.k, set(likely), bucket)
+        return CalibrationCandidatesResponse(movie_ids=_interleave(likely, explore, req.k))
+
+    def _likely_seen(
+        self, known: list[MovieFeatures], taste: UserTaste, liked: set[int], k: int
+    ) -> list[int]:
+        votes = np.array([float(m.vote_count or 0) for m in known])
+        top_votes = np.log1p(votes.max()) if votes.max() > 0 else 1.0
+        familiar = CAL_W_POP * np.log1p(votes) / top_votes
+        if taste.loved:
+            sim, _ = self._similarity(UserTaste(loved=list(taste.loved)), known)
+            familiar += CAL_W_SIM * sim / SIM_LOVED
+            model = self.ratings.model()
+            if model is not None:
+                loved_ratings = {m: 10.0 for m in taste.loved}
+                _, support, _ = model.predict(loved_ratings, [m.movie_id for m in known])
+                familiar += CAL_W_CF * support / (support + 1.0)
+        # A liked genre makes a movie likelier seen; a disliked one (stated <= 3) less likely.
+        disliked = {g for g, s in taste.genre_prefs.items() if s <= CALIBRATION_DISLIKED_MAX}
+        if liked or disliked:
+            familiar += CAL_W_GENRE * np.array(
+                [
+                    (1.0 if liked.intersection(m.genre_ids) else 0.0)
+                    - (1.0 if disliked.intersection(m.genre_ids) else 0.0)
+                    for m in known
+                ]
+            )
+        # Most familiar first; equal scores keep the pool's vote order (stable sort).
+        order = np.argsort(-familiar, kind="stable")[:CAL_LANE_POOL]
+        genres = [frozenset(known[i].genre_ids) for i in order]
+        values = familiar[order]
+        penalty = np.zeros(order.size)
+        available = np.ones(order.size, dtype=bool)
+        picks: list[int] = []
+        for _ in range(min(k, order.size)):
+            j = int(np.argmax(np.where(available, values - CAL_DIVERSITY * penalty, -np.inf)))
+            picks.append(known[int(order[j])].movie_id)
+            available[j] = False
+            for x in range(order.size):
+                union = len(genres[x] | genres[j])
+                if union:
+                    penalty[x] = max(penalty[x], len(genres[x] & genres[j]) / union)
+        return picks
 
 
 # ---- helpers ---------------------------------------------------------------------------------
@@ -753,3 +810,55 @@ def _explain_group(
     if member_scored and float(np.mean([ms.prior[i] for ms in member_scored])) >= PRIOR_REASON_MIN:
         return "Highly rated and popular"
     return "Worth a try together"
+
+
+def _genre_spread(
+    movies: list[MovieFeatures],
+    seen_genres: Counter[int],
+    k: int,
+    taken: set[int],
+    bucket,
+) -> list[int]:
+    """Round-robin over first genres in vote order: genres in a lower `bucket(genre)` first, then
+    the genres the user has rated least, then GENRE_IDS order. Skips `taken`."""
+    queues: dict[int, list[MovieFeatures]] = {g: [] for g in GENRE_IDS}
+    for m in movies:
+        if m.genre_ids and m.movie_id not in taken:
+            queues.setdefault(m.genre_ids[0], []).append(m)
+    order = sorted(
+        (g for g in queues if queues[g]),
+        key=lambda g: (bucket(g), seen_genres[g], GENRE_IDS.index(g) if g in GENRE_IDS else 99),
+    )
+    picked: list[int] = []
+    done = set(taken)
+    while len(picked) < k and any(queues[g] for g in order):
+        for g in order:
+            while queues[g] and queues[g][0].movie_id in done:
+                queues[g].pop(0)
+            if queues[g]:
+                m = queues[g].pop(0)
+                picked.append(m.movie_id)
+                done.add(m.movie_id)
+                if len(picked) == k:
+                    break
+    return picked
+
+
+def _interleave(likely: list[int], explore: list[int], k: int) -> list[int]:
+    """Deck order: card i comes from the explore lane when floor((i+1)*share) > floor(i*share)
+    (L L E L E for 0.4); an empty lane leaves its turns to the other. No duplicates."""
+    lanes = {False: list(likely), True: list(explore)}
+    out: list[int] = []
+    used: set[int] = set()
+    i = 0
+    while len(out) < k and (lanes[False] or lanes[True]):
+        turn = math.floor((i + 1) * CALIBRATION_EXPLORE_SHARE) > math.floor(
+            i * CALIBRATION_EXPLORE_SHARE
+        )
+        lane = lanes[turn] if lanes[turn] else lanes[not turn]
+        movie = lane.pop(0)
+        if movie not in used:
+            out.append(movie)
+            used.add(movie)
+        i += 1
+    return out

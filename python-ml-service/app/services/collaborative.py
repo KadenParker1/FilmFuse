@@ -437,8 +437,7 @@ class PostgresRatingsSource:
     def model(self) -> CFModel | None:
         with self._lock:
             stale = (
-                self._built_at is None
-                or time.monotonic() - self._built_at > self._refresh_seconds
+                self._built_at is None or time.monotonic() - self._built_at > self._refresh_seconds
             )
             start = stale and not self._building
             if start:

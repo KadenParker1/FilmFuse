@@ -13,8 +13,18 @@ from app.models.contract import (
 )
 from app.services.catalog import InMemoryCatalog, InMemoryTasteStore, UserTaste
 from app.services.content_recommender import ContentRecommender
-from app.services.features import ANIMATION, COMEDY, FAMILY, GENRE_INDEX, HORROR, THRILLER
-from app.services.recommender import INTERPRETABLE_DIM
+from app.services.features import (
+    ACTION,
+    ANIMATION,
+    COMEDY,
+    FAMILY,
+    GENRE_INDEX,
+    HORROR,
+    ROMANCE,
+    SCIFI,
+    THRILLER,
+)
+from app.services.recommender import GENRE_IDS, INTERPRETABLE_DIM
 from tests.fixtures import ALL_IDS, FAMILY_IDS, HORROR_IDS, fixture_movies, fixture_recommender
 
 USER_A = UUID("11111111-1111-1111-1111-111111111111")
@@ -224,6 +234,93 @@ def test_calibration_with_empty_catalog() -> None:
     rec = ContentRecommender(InMemoryCatalog([]))
     req = CalibrationCandidatesRequest(user_id=USER_A, k=5)
     assert rec.calibration_candidates(req).movie_ids == []
+
+
+def _deck(taste: UserTaste, seen=(), k: int = 10, rec=None) -> list[int]:
+    rec = rec or fixture_recommender(InMemoryTasteStore({USER_A: taste}))
+    req = CalibrationCandidatesRequest(user_id=USER_A, seen_movie_ids=list(seen), k=k)
+    return rec.calibration_candidates(req).movie_ids
+
+
+MOVIES = {m.movie_id: m for m in fixture_movies()}
+SCIFI_FAN = UserTaste(loved=[603], genre_prefs={SCIFI: 9, ACTION: 9, ROMANCE: 5}, n_signals=1)
+# Card positions dealt from the explore lane with CALIBRATION_EXPLORE_SHARE 0.4 (L L E L E ...).
+EXPLORE_SLOTS = [2, 4, 7, 9]
+
+
+def test_deck_leads_with_likely_seen_look_alikes() -> None:
+    deck = _deck(SCIFI_FAN, seen=[603])
+    assert deck[0] == 27205  # Inception: most votes, like The Matrix, a liked genre
+    assert 603 not in deck
+
+
+def test_deck_interleaves_cards_from_outside_the_liked_genres() -> None:
+    deck = _deck(SCIFI_FAN, seen=[603])
+    liked = {SCIFI, ACTION}
+    assert len(deck) == 10 and len(set(deck)) == 10
+    for slot in EXPLORE_SLOTS:
+        assert MOVIES[deck[slot]].genre_ids[0] not in liked
+    explore_firsts = {MOVIES[deck[s]].genre_ids[0] for s in EXPLORE_SLOTS}
+    assert len(explore_firsts) == len(EXPLORE_SLOTS)  # one genre per explore card
+
+
+def test_likely_seen_lane_spans_several_genres() -> None:
+    deck = _deck(SCIFI_FAN, seen=[603])
+    likely = [deck[i] for i in range(10) if i not in EXPLORE_SLOTS]
+    assert len({MOVIES[m].genre_ids[0] for m in likely}) >= 3
+
+
+def test_disliked_genres_are_explored_last() -> None:
+    taste = UserTaste(loved=[603], genre_prefs={SCIFI: 9, HORROR: 2}, n_signals=1)
+    deck = _deck(taste, seen=[603], k=8)
+    assert all(MOVIES[m].genre_ids[0] != HORROR for m in deck)
+
+
+def test_favourites_alone_tailor_the_deck() -> None:
+    deck = _deck(UserTaste(loved=[694], n_signals=1), seen=[694], k=5)
+    assert HORROR in MOVIES[deck[0]].genre_ids
+
+
+def test_cf_co_ratings_count_as_likely_seen() -> None:
+    from app.services.collaborative import ItemKNN, StaticSource
+
+    triples = []
+    for u in range(10):
+        triples += [(u, 493922, 10), (u, 437586, 10), (u, 8363, 3), (u, 18785, 4)]
+    taste = UserTaste(loved=[493922], n_signals=1)
+    plain = _deck(taste, seen=[493922], k=10)
+    rec = fixture_recommender(InMemoryTasteStore({USER_A: taste}))
+    rec.ratings = StaticSource(ItemKNN(triples, shrink=0.0))
+    with_cf = _deck(taste, seen=[493922], k=10, rec=rec)
+    assert 437586 not in plain[:5] and 437586 in with_cf[:5]
+
+
+def test_deck_is_deterministic_and_respects_k_and_seen() -> None:
+    seen = [603, 27205, 155]
+    first = _deck(SCIFI_FAN, seen=seen, k=7)
+    assert first == _deck(SCIFI_FAN, seen=seen, k=7)
+    assert len(first) == 7 and len(set(first)) == 7 and not set(first) & set(seen)
+
+
+def test_an_empty_lane_leaves_its_turns_to_the_other() -> None:
+    every_genre = {g: 9 for g in GENRE_IDS}  # nothing is outside the liked genres
+    deck = _deck(UserTaste(loved=[603], genre_prefs=every_genre, n_signals=1), seen=[603], k=10)
+    assert len(deck) == 10 and len(set(deck)) == 10
+
+
+def test_no_stated_genres_and_no_favourites_keeps_the_plain_spread() -> None:
+    plain = fixture_recommender().calibration_candidates(
+        CalibrationCandidatesRequest(user_id=USER_A, seen_movie_ids=[278], k=10)
+    )
+    assert _deck(UserTaste(), seen=[278]) == plain.movie_ids
+
+
+def test_interleave_pattern() -> None:
+    from app.services.content_recommender import _interleave
+
+    assert _interleave([1, 2, 3, 4], [10, 20], 6) == [1, 2, 10, 3, 20, 4]
+    assert _interleave([], [10, 20], 5) == [10, 20]
+    assert _interleave([1, 10], [10, 20], 4) == [1, 10, 20]  # no duplicates
 
 
 # ---- collaborative blend (hybrid-v1) ------------------------------------------------------

@@ -281,6 +281,9 @@ class UserTaste:
     dismissed: set[int] = field(default_factory=set)  # "not interested" on a recommendation
     n_signals: int = 0  # ratings + favourites + least favourites: how much we know
     ratings: dict[int, float] = field(default_factory=dict)  # every rating (collaborative part)
+    # Stated genre scores (genre id -> 1-10). Only the calibration deck reads these; they are in
+    # the user vector already, so they don't count as signals.
+    genre_prefs: dict[int, int] = field(default_factory=dict)
 
 
 EMPTY_TASTE = UserTaste()
@@ -306,7 +309,7 @@ class NullTasteStore:
         return EMPTY_TASTE
 
 
-# Favourites, least favourites, dismissals and the user's most recent ratings.
+# Favourites, least favourites, dismissals, stated genre scores and the most recent ratings.
 _TASTE_SQL = """
 select 'fav' as kind, movie_id, 10 as score, rank as ord
   from app.user_favorite_movies where user_id = %(u)s
@@ -314,6 +317,8 @@ union all
 select 'least', movie_id, 1, rank from app.user_least_favorite_movies where user_id = %(u)s
 union all
 select 'dismiss', movie_id, 0, 0 from app.rec_dismissals where user_id = %(u)s
+union all
+select 'genre', genre_id, score, 0 from app.user_genre_prefs where user_id = %(u)s
 union all
 select 'rating', movie_id, score, 0 from (
   select movie_id, score from app.ratings where user_id = %(u)s
@@ -337,6 +342,8 @@ def taste_from_rows(rows: Iterable[tuple]) -> UserTaste:
             taste.n_signals += 1
         elif kind == "dismiss":
             taste.dismissed.add(movie_id)
+        elif kind == "genre":  # movie_id holds the genre id
+            taste.genre_prefs[movie_id] = int(score)
         else:
             taste.n_signals += 1
             taste.ratings[movie_id] = float(score)
