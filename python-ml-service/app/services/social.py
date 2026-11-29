@@ -199,7 +199,7 @@ class PostgresFriendSource:
         self._lock = threading.Lock()
         self._build_lock = threading.Lock()
         self._data: FriendData | None = None
-        self._built_at = 0.0
+        self._built_at: float | None = None  # None = never built (see PostgresRatingsSource)
         self._building = False
 
     def _load(self) -> FriendData:  # pragma: no cover - real database only
@@ -228,7 +228,10 @@ class PostgresFriendSource:
 
     def data(self) -> FriendData | None:
         with self._lock:
-            stale = time.monotonic() - self._built_at > self._refresh_seconds
+            stale = (
+                self._built_at is None
+                or time.monotonic() - self._built_at > self._refresh_seconds
+            )
             start = stale and not self._building
             if start:
                 self._building = True

@@ -396,7 +396,9 @@ class PostgresRatingsSource:
         self._lock = threading.Lock()
         self._build_lock = threading.Lock()
         self._model: CFModel | None = None
-        self._built_at = 0.0
+        # None = never built. Not 0.0: time.monotonic() counts from boot, so on a host up for less
+        # than refresh_seconds (a fresh CI runner or container host) 0.0 never looks stale.
+        self._built_at: float | None = None
         self._building = False
 
     def _query(self) -> list[tuple]:  # pragma: no cover - real database only
@@ -434,7 +436,10 @@ class PostgresRatingsSource:
 
     def model(self) -> CFModel | None:
         with self._lock:
-            stale = time.monotonic() - self._built_at > self._refresh_seconds
+            stale = (
+                self._built_at is None
+                or time.monotonic() - self._built_at > self._refresh_seconds
+            )
             start = stale and not self._building
             if start:
                 self._building = True

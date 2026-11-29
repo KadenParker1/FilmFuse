@@ -100,6 +100,28 @@ def test_postgres_source_builds_once_until_stale() -> None:
     assert src.model() is model and src.calls == 1
 
 
+def test_postgres_source_builds_on_a_freshly_booted_host(monkeypatch) -> None:
+    # time.monotonic() counts from boot: a host up for 5 minutes must still build at once.
+    import app.services.collaborative as collaborative
+
+    monkeypatch.setattr(collaborative.time, "monotonic", lambda: 300.0)
+    src = FakeSource(TRIPLES)
+    assert isinstance(src.model(), ItemKNN) and src.calls == 1
+    assert src.model() is not None and src.calls == 1  # fresh: not rebuilt
+
+
+def test_postgres_source_rebuilds_once_stale(monkeypatch) -> None:
+    import app.services.collaborative as collaborative
+
+    now = [300.0]
+    monkeypatch.setattr(collaborative.time, "monotonic", lambda: now[0])
+    src = FakeSource(TRIPLES)
+    src.model()
+    now[0] += 3601.0
+    src.model()
+    assert src.calls == 2
+
+
 def test_postgres_source_warm_in_background() -> None:
     src = FakeSource(TRIPLES)
     src.warm()

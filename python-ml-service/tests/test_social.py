@@ -149,3 +149,21 @@ def test_group_merged_profile_gets_the_members_friends() -> None:
         r.movie_id for r in _rec(_with_friends_liking(437586)).recommend_for_group(req).results
     ]
     assert 437586 not in plain and boosted[0] == 437586
+
+
+def test_friend_source_builds_on_a_freshly_booted_host(monkeypatch) -> None:
+    # time.monotonic() counts from boot: a host up for 5 minutes must still build at once.
+    import app.services.social as social
+
+    monkeypatch.setattr(social.time, "monotonic", lambda: 300.0)
+
+    class FakeFriendSource(social.PostgresFriendSource):
+        calls = 0
+
+        def _load(self):
+            self.calls += 1
+            return "friend-data"
+
+    src = FakeFriendSource("postgresql://fake", background=False)
+    assert src.data() == "friend-data" and src.calls == 1
+    assert src.data() == "friend-data" and src.calls == 1  # fresh: not rebuilt
