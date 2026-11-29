@@ -9,6 +9,7 @@ import com.pm.filmfuse.reco.ml.MlServiceException;
 import com.pm.filmfuse.reco.model.CandidateCriteria;
 import com.pm.filmfuse.reco.model.ContentFilter;
 import com.pm.filmfuse.reco.model.MovieContent;
+import com.pm.filmfuse.reco.model.PoolOrder;
 import com.pm.filmfuse.reco.model.TasteDimensions;
 import com.pm.filmfuse.reco.repository.TasteSignalRepository;
 import com.pm.filmfuse.user.service.ComfortSettingsService;
@@ -27,15 +28,19 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * The next posters for the calibration swipe deck (onboarding step 4 and "Recalibrate").
+ * The next posters for the calibration swipe deck (the onboarding Calibration step, which comes
+ * after Comfort, and "Recalibrate"). Every poster passes the caller's comfort settings.
  *
  * <p>The ML service picks them ({@code POST /internal/calibration-candidates}, with every movie the
- * caller rated, marked unseen or chose as a favourite as {@code seenMovieIds}) when configured. Its
- * answer is re-checked - seen, uncached and over-comfort movies are dropped - and topped up from the
- * fallback when short. <strong>Fallback (placeholder, not the calibration algorithm):</strong> the
- * comfort-eligible, unseen cached pool, most popular first, taken round-robin across
- * {@link TasteDimensions#GENRE_IDS} (the most popular unpicked movie of each genre in turn), then in
- * pool order. A nearly empty movie cache is warmed with the catalog's popular pages first.
+ * caller rated, marked unseen or chose as a favourite as {@code seenMovieIds}) when configured. It
+ * does not know the caller's comfort settings, so it is asked for {@value #ML_OVERFETCH}x the cards
+ * needed (at most {@value #ML_MAX_K}); its answer is re-checked - seen, uncached and over-comfort
+ * movies are dropped - and topped up from the fallback when still short.
+ * <strong>Fallback (placeholder, not the calibration algorithm):</strong> the comfort-eligible,
+ * unseen cached pool, best known first (most TMDB votes, so people have seen them - not what is
+ * trending), taken round-robin across {@link TasteDimensions#GENRE_IDS} (the best-known unpicked
+ * movie of each genre in turn), then in pool order. A nearly empty movie cache is warmed with the
+ * catalog's popular pages first.
  */
 @Service
 public class CalibrationService {
@@ -43,6 +48,10 @@ public class CalibrationService {
     private static final Logger log = LoggerFactory.getLogger(CalibrationService.class);
 
     public static final int MAX_COUNT = 30;
+    /** The ML service is asked for this many times the cards needed, since comfort filtering drops some. */
+    static final int ML_OVERFETCH = 3;
+    /** The contract's upper bound on {@code k}. */
+    static final int ML_MAX_K = 100;
     static final int WARM_PAGES = 3;
 
     private final ContentFilterService contentFilter;
@@ -85,7 +94,7 @@ public class CalibrationService {
         List<Integer> ids;
         try {
             ids = mlClient.calibrationCandidates(new MlCalibrationCandidatesRequest(userId,
-                    seen.stream().sorted().toList(), count));
+                    seen.stream().sorted().toList(), Math.min(ML_MAX_K, count * ML_OVERFETCH)));
             if (ids == null) {
                 return List.of();
             }
@@ -103,10 +112,12 @@ public class CalibrationService {
 
     /** See the class comment. */
     List<Integer> fallback(ContentFilter filter, Set<Integer> skip, int count) {
-        List<Integer> pool = contentFilter.eligiblePool(filter, CandidateCriteria.NONE, skip, ContentFilterService.CALIBRATION_POOL_SIZE);
+        List<Integer> pool = contentFilter.eligiblePool(filter, CandidateCriteria.NONE, skip, ContentFilterService.CALIBRATION_POOL_SIZE,
+                    PoolOrder.WELL_KNOWN);
         if (pool.size() < count) {
             warmCache();
-            pool = contentFilter.eligiblePool(filter, CandidateCriteria.NONE, skip, ContentFilterService.CALIBRATION_POOL_SIZE);
+            pool = contentFilter.eligiblePool(filter, CandidateCriteria.NONE, skip, ContentFilterService.CALIBRATION_POOL_SIZE,
+                    PoolOrder.WELL_KNOWN);
         }
         Map<Integer, MovieContent> content = contentFilter.contentOf(pool);
         Map<Integer, Deque<Integer>> byGenre = new LinkedHashMap<>();

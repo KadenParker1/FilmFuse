@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react-native';
 import { moveItem, planFavoritesSave } from '../components/onboarding/FavoritesStep';
 import { togglePick } from '../components/onboarding/MoviePicker';
 import { makeMovie } from '../test-utils/fixtures';
-import { clampStep, describeError, genreGate, onboardingPath, prefsToSend, TOTAL_STEPS } from '../components/onboarding/steps';
+import { clampStep, describeError, genreGate, ONBOARDING_STEPS, onboardingPath, prefsToSend, stepNumber, TOTAL_STEPS } from '../components/onboarding/steps';
 import { formatScore, parseDimensionKey, statedVsLearned } from '../components/taste/tasteCopy';
 import { Toast } from '../components/ui/Toast';
 import { ApiError, NetworkError } from '../lib/apiClient';
@@ -25,6 +25,21 @@ describe('clampStep / onboardingPath', () => {
   });
 
   it('has eight steps', () => expect(TOTAL_STEPS).toBe(8));
+});
+
+describe('step order / stepNumber', () => {
+  it('numbers steps from 1 in flow order', () => {
+    ONBOARDING_STEPS.forEach((name, i) => expect(stepNumber(name)).toBe(i + 1));
+    expect(stepNumber('You')).toBe(1);
+    expect(stepNumber('Your taste')).toBe(TOTAL_STEPS);
+  });
+
+  it('asks for comfort limits before the rating deck (so the deck respects them)', () => {
+    expect(stepNumber('Comfort')).toBeLessThan(stepNumber('Calibration'));
+    // Genres and favourites still come before the deck too.
+    expect(stepNumber('Genres')).toBeLessThan(stepNumber('Calibration'));
+    expect(stepNumber('Favourites')).toBeLessThan(stepNumber('Calibration'));
+  });
 });
 
 describe('genreGate', () => {

@@ -5,7 +5,7 @@ import type { FavoriteMovieDTO, MovieSummaryDTO, OnboardingStateDTO } from '../.
 import { Body, Button, Heading, Label } from '../ui';
 import { MoviePicker } from './MoviePicker';
 import { OnboardingFrame } from './OnboardingFrame';
-import { describeError, FAVORITES_MAX, FAVORITES_MIN, LEAST_FAVORITES_MAX } from './steps';
+import { describeError, FAVORITES_MAX, FAVORITES_MIN, LEAST_FAVORITES_MAX, stepNumber } from './steps';
 import { useAdvance } from './useAdvance';
 
 export { moveItem } from './MoviePicker';
@@ -42,13 +42,13 @@ export function planFavoritesSave(
 const blockedBy = (list: MovieSummaryDTO[], reason: string) => new Map(list.map((m) => [m.id, reason]));
 
 /**
- * Step 3: search (or browse popular) and pick 3–10 all-time favourites, ranked with up / down, plus
+ * Favourites step: search (or browse popular) and pick 3–10 all-time favourites, ranked with up / down, plus
  * an optional 0–5 movies the user couldn't stand. A movie can only be in one of the two lists.
  */
 export function FavoritesStep({ state }: { state: OnboardingStateDTO }) {
   const saveFavorites = useSaveFavorites();
   const saveLeast = useSaveLeastFavorites();
-  const nav = useAdvance(3);
+  const nav = useAdvance(stepNumber('Favourites'));
   const [picks, setPicks] = useState<MovieSummaryDTO[]>(() => byRank(state.favorites));
   const [leastPicks, setLeastPicks] = useState<MovieSummaryDTO[]>(() => byRank(state.leastFavorites));
   const [showLeast, setShowLeast] = useState(() => state.leastFavorites.length > 0);
@@ -90,7 +90,7 @@ export function FavoritesStep({ state }: { state: OnboardingStateDTO }) {
 
   return (
     <OnboardingFrame
-      step={3}
+      step={stepNumber('Favourites')}
       title="All-time favourites"
       subtitle={`Pick ${FAVORITES_MIN} to ${FAVORITES_MAX} movies you’d happily watch again. Put your very favourite first.`}
       onBack={nav.back}

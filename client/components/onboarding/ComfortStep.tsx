@@ -5,7 +5,7 @@ import { ComfortFields } from '../comfort/ComfortFields';
 import { GROUP_PRIVACY_NOTE, limitsForCertification, normalizeLimits, validateComfort } from '../comfort/comfortCopy';
 import { Body } from '../ui';
 import { OnboardingFrame } from './OnboardingFrame';
-import { describeError } from './steps';
+import { describeError, stepNumber } from './steps';
 import { useAdvance } from './useAdvance';
 
 /** Never send a hidden row's value (e.g. "Sex & nudity" below R), nor a level the pickers no longer offer. */
@@ -14,10 +14,10 @@ const saveable = (d: ComfortSettingsDTO): ComfortSettingsDTO => ({
   contentLimits: normalizeLimits(limitsForCertification(d.maxCertification, d.contentLimits)),
 });
 
-/** Step 6: content comfort (the same pickers as Settings → Comfort), saved via PUT /me/settings/comfort. */
+/** Comfort step: content comfort (the same pickers as Settings → Comfort), saved via PUT /me/settings/comfort. */
 export function ComfortStep({ state }: { state: OnboardingStateDTO }) {
   const update = useUpdateComfortSettings();
-  const nav = useAdvance(6);
+  const nav = useAdvance(stepNumber('Comfort'));
   const [draft, setDraft] = useState<ComfortSettingsDTO>(() => ({
     ...state.comfort,
     // An older NONE for violence / frightening reads (and is sent) as MILD.
@@ -48,7 +48,7 @@ export function ComfortStep({ state }: { state: OnboardingStateDTO }) {
 
   return (
     <OnboardingFrame
-      step={6}
+      step={stepNumber('Comfort')}
       title="Comfort settings"
       subtitle="Hard limits, not preferences: we never suggest anything above them. Change them any time in Settings."
       onBack={nav.back}

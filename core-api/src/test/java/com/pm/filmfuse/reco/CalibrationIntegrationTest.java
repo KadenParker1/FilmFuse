@@ -4,6 +4,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.pm.filmfuse.reco.ml.MlCalibrationCandidatesRequest;
 import com.pm.filmfuse.reco.ml.MlServiceException;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -11,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -100,7 +102,8 @@ class CalibrationIntegrationTest extends AbstractTasteIntegrationTest {
         ArgumentCaptor<MlCalibrationCandidatesRequest> captor = ArgumentCaptor.forClass(MlCalibrationCandidatesRequest.class);
         verify(mlClient).calibrationCandidates(captor.capture());
         assertThat(captor.getValue().userId()).isEqualTo(s.user().id());
-        assertThat(captor.getValue().k()).isEqualTo(1);
+        // Asked for 3x the cards: comfort filtering here drops some of the ML's picks.
+        assertThat(captor.getValue().k()).isEqualTo(3);
         assertThat(captor.getValue().seenMovieIds()).contains(s.rated(), s.unseen(), s.favorite())
                 .isSortedAccordingTo(Integer::compare);
     }
@@ -120,5 +123,48 @@ class CalibrationIntegrationTest extends AbstractTasteIntegrationTest {
         when(mlClient.isConfigured()).thenReturn(true);
         when(mlClient.calibrationCandidates(any())).thenThrow(new MlServiceException("down"));
         assertThat(next(s.user(), 1)).containsExactly(s.eligible());
+    }
+
+    @Test
+    void theMlServiceIsAskedForThreeTimesTheCardsCappedAtTheContractLimit() throws Exception {
+        TestUser user = user();
+        when(mlClient.isConfigured()).thenReturn(true);
+        when(mlClient.calibrationCandidates(any())).thenReturn(List.of());
+        next(user, 10);
+        next(user, 30);
+        ArgumentCaptor<MlCalibrationCandidatesRequest> captor = ArgumentCaptor.forClass(MlCalibrationCandidatesRequest.class);
+        verify(mlClient, times(2)).calibrationCandidates(captor.capture());
+        assertThat(captor.getAllValues()).extracting(MlCalibrationCandidatesRequest::k).containsExactly(30, 90);
+    }
+
+    @Test
+    void theFallbackPrefersWellKnownMoviesOverTrendingOnes() throws Exception {
+        TestUser user = user();
+        int genre = 28;
+        int wellKnown = topMovie(genre, "PG");
+        int trending = topMovie(genre, "PG"); // more popular (seeded later) ...
+        setVoteCount(trending, 12);          // ... but hardly anyone has seen it yet
+        assertThat(next(user, 1)).containsExactly(wellKnown);
+        assertThat(next(user, 30)).contains(wellKnown).doesNotContain(trending);
+    }
+
+    @Test
+    void aViolenceLimitedUserIsNeverOfferedViolentOrUnlabelledMovies() throws Exception {
+        TestUser user = user();
+        setComfort(user, "{\"contentLimits\": {\"VIOLENCE\": \"MILD\"}}");
+        int gentle = topMovie(28, "PG", Map.of("violence", "mild"));
+        int violent = topMovie(28, "R", Map.of("violence", "strong"));
+        int unlabelled = topMovie(28, "R"); // no violence level: unknown, so it fails the limit
+        int mlViolent = topMovie(uniqueGenre(), "R", Map.of("violence", "strong"));
+        int mlGentle = topMovie(uniqueGenre(), "PG", Map.of("violence", "none"));
+
+        // Fallback only: action leads the genre round-robin, and the best-known allowed one is first.
+        assertThat(next(user, 1)).containsExactly(gentle);
+        assertThat(next(user, 30)).doesNotContain(violent, unlabelled, mlViolent);
+
+        // The ML service doesn't know the limits: its violent picks are dropped, the gap topped up.
+        when(mlClient.isConfigured()).thenReturn(true);
+        when(mlClient.calibrationCandidates(any())).thenReturn(List.of(mlViolent, unlabelled, mlGentle));
+        assertThat(next(user, 2)).containsExactly(mlGentle, gentle);
     }
 }

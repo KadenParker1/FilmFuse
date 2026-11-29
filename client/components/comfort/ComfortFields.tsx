@@ -10,7 +10,7 @@ type Props = {
   onChange: (patch: Partial<ComfortSettingsDTO>) => void;
 };
 
-/** The comfort settings form body: highest rating, per-dimension limits, unknown ratings. Settings and onboarding step 6. */
+/** The comfort settings form body: highest rating, per-dimension limits, unknown ratings. Settings and the onboarding Comfort step. */
 export function ComfortFields({ value, onChange }: Props) {
   return (
     <>

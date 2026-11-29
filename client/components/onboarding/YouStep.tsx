@@ -8,14 +8,14 @@ import { ProfileBasicsForm, useUsernameCheck } from '../profile/ProfileBasicsFor
 import { ProfilePhotoSection } from '../profile/ProfilePhotoSection';
 import { Button, Card, errorMessage } from '../ui';
 import { OnboardingFrame } from './OnboardingFrame';
-import { describeError } from './steps';
+import { describeError, stepNumber } from './steps';
 import { useAdvance } from './useAdvance';
 
-/** Step 1: display name, username (live availability) and an optional photo. */
+/** You step: display name, username (live availability) and an optional photo. */
 export function YouStep({ profile }: { profile: ProfileResponseDTO }) {
   const { signOut } = useAuth();
   const update = useUpdateMe();
-  const nav = useAdvance(1);
+  const nav = useAdvance(stepNumber('You'));
   const [displayName, setDisplayName] = useState(profile.displayName ?? '');
   const [username, setUsername] = useState(profile.username ?? '');
   const status = useUsernameCheck(username, profile.username);
@@ -41,7 +41,7 @@ export function YouStep({ profile }: { profile: ProfileResponseDTO }) {
 
   return (
     <OnboardingFrame
-      step={1}
+      step={stepNumber('You')}
       title="Set up your profile"
       subtitle="Friends find you by your username. You can change any of this later."
       onContinue={() => void next()}

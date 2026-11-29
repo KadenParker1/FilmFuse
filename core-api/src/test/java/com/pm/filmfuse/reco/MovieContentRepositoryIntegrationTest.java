@@ -7,6 +7,7 @@ import com.pm.filmfuse.reco.dto.ContentLevel;
 import com.pm.filmfuse.reco.model.CandidateCriteria;
 import com.pm.filmfuse.reco.model.ContentFilter;
 import com.pm.filmfuse.reco.model.MovieContent;
+import com.pm.filmfuse.reco.model.PoolOrder;
 import com.pm.filmfuse.reco.repository.MovieContentRepository;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -84,6 +85,29 @@ class MovieContentRepositoryIntegrationTest extends AbstractGroupIntegrationTest
         assertThat(repository.eligiblePool(ContentFilter.UNLIMITED, criteria, Set.of(), 500)).containsExactly(a, b, c);
         assertThat(repository.eligiblePool(ContentFilter.UNLIMITED, criteria, Set.of(), 2)).containsExactly(a, b);
         assertThat(repository.eligiblePool(ContentFilter.UNLIMITED, criteria, Set.of(a, c), 500)).containsExactly(b);
+    }
+
+    @Test
+    void wellKnownOrderIsMostVotesFirstWithUnknownVotesLast() {
+        int genre = uniqueGenre();
+        int trending = movie(genre, "PG", 30);   // most popular, few votes
+        int classic = movie(genre, "PG", 10);    // less popular, most votes
+        int middle = movie(genre, "PG", 20);
+        int unknown = movie(genre, "PG", 40);    // most popular, vote count unknown
+        jdbc.update("update app.movies set vote_count = ? where id = ?", 50, trending);
+        jdbc.update("update app.movies set vote_count = ? where id = ?", 30_000, classic);
+        jdbc.update("update app.movies set vote_count = ? where id = ?", 5_000, middle);
+        CandidateCriteria criteria = new CandidateCriteria(null, null, List.of(genre));
+
+        assertThat(repository.eligiblePool(ContentFilter.UNLIMITED, criteria, Set.of(), 500, PoolOrder.WELL_KNOWN))
+                .containsExactly(classic, middle, trending, unknown);
+        assertThat(repository.eligiblePool(ContentFilter.UNLIMITED, criteria, Set.of(), 2, PoolOrder.WELL_KNOWN))
+                .containsExactly(classic, middle);
+        // The default order is unchanged: most popular first.
+        assertThat(repository.eligiblePool(ContentFilter.UNLIMITED, criteria, Set.of(), 500))
+                .containsExactly(unknown, trending, middle, classic);
+        assertThat(repository.eligiblePool(ContentFilter.UNLIMITED, criteria, Set.of(), 500, PoolOrder.POPULAR))
+                .containsExactly(unknown, trending, middle, classic);
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.pm.filmfuse.movie.service.CatalogEnrichmentService;
 import com.pm.filmfuse.reco.model.CandidateCriteria;
 import com.pm.filmfuse.reco.model.ContentFilter;
 import com.pm.filmfuse.reco.model.MovieContent;
+import com.pm.filmfuse.reco.model.PoolOrder;
 import com.pm.filmfuse.reco.repository.MovieContentRepository;
 import com.pm.filmfuse.user.service.ComfortSettingsService;
 import java.util.ArrayList;
@@ -94,7 +95,13 @@ public class ContentFilterService {
      */
     public List<Integer> eligiblePool(ContentFilter filter, CandidateCriteria criteria, Collection<Integer> excluded,
                                       int limit) {
-        List<Integer> pool = movies.eligiblePool(filter, criteria, excluded, limit);
+        return eligiblePool(filter, criteria, excluded, limit, PoolOrder.POPULAR);
+    }
+
+    /** As {@link #eligiblePool(ContentFilter, CandidateCriteria, Collection, int)}, in {@code order}. */
+    public List<Integer> eligiblePool(ContentFilter filter, CandidateCriteria criteria, Collection<Integer> excluded,
+                                      int limit, PoolOrder order) {
+        List<Integer> pool = movies.eligiblePool(filter, criteria, excluded, limit, order);
         if (pool.size() >= Math.min(limit, ENRICH_BELOW)) {
             return pool;
         }
@@ -102,7 +109,7 @@ public class ContentFilterService {
         if (filter.hasLimits() && !filter.allowUnrated() && enrichment.hasUnchecked()) {
             changed |= enrichment.enrich(SYNC_ENRICH) > 0;
         }
-        return changed ? movies.eligiblePool(filter, criteria, excluded, limit) : pool;
+        return changed ? movies.eligiblePool(filter, criteria, excluded, limit, order) : pool;
     }
 
     /** The cached content of {@code movieIds}; ids not in the movie cache are absent. */

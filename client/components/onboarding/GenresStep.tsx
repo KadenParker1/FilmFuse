@@ -6,14 +6,14 @@ import type { OnboardingStateDTO } from '../../types/api';
 import { PrefSliderRow } from '../taste/PrefSliderRow';
 import { ErrorState, Skeleton } from '../ui';
 import { OnboardingFrame } from './OnboardingFrame';
-import { describeError, genreGate, NEUTRAL_SCORE, prefsToSend } from './steps';
+import { describeError, genreGate, NEUTRAL_SCORE, prefsToSend, stepNumber } from './steps';
 import { useAdvance } from './useAdvance';
 
-/** Step 2: a 1–10 slider per genre, starting at 5. Needs ≥5 moved off 5 and ≥3 at 8+. */
+/** Genres step: a 1–10 slider per genre, starting at 5. Needs ≥5 moved off 5 and ≥3 at 8+. */
 export function GenresStep({ state }: { state: OnboardingStateDTO }) {
   const genres = useGenres();
   const save = useSaveGenrePrefs();
-  const nav = useAdvance(2);
+  const nav = useAdvance(stepNumber('Genres'));
   const saved = useMemo(() => new Set(state.genrePrefs.map((p) => p.genreId)), [state.genrePrefs]);
   const [values, setValues] = useState(() => new Map(state.genrePrefs.map((p) => [p.genreId, p.score])));
   const [touched, setTouched] = useState<Set<number>>(() => new Set());
@@ -70,7 +70,7 @@ export function GenresStep({ state }: { state: OnboardingStateDTO }) {
 
   return (
     <OnboardingFrame
-      step={2}
+      step={stepNumber('Genres')}
       title="What do you like to watch?"
       subtitle="Slide each genre from 1 (can’t stand) to 10 (all-time). Leave the ones you don’t care about at 5."
       onBack={nav.back}

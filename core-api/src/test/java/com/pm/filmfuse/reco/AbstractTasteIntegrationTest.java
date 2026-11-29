@@ -11,6 +11,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -26,13 +27,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * same mocked (unconfigured by default) {@code MlServiceClient}.
  *
  * <p>The database is shared and never wiped, and For you / calibration rank the whole movie cache
- * by popularity, so movies seeded here get a popularity above every other test's and above the
- * previous call's ({@link #topMovie}).
+ * by popularity (calibration by vote count), so movies seeded here get a popularity and a vote count
+ * above every other test's and above the previous call's ({@link #topMovie}).
  */
 public abstract class AbstractTasteIntegrationTest extends AbstractGroupIntegrationTest {
 
     /** Increasing: a movie seeded later is always more popular than every earlier one. */
     private static final AtomicLong POPULARITY = new AtomicLong(1_000_000_000_000L + System.currentTimeMillis());
+
+    /**
+     * Increasing, and above any real TMDB vote count: a movie seeded later also has more votes than
+     * every earlier one, so it leads the calibration fallback (which is ordered by votes).
+     */
+    private static final AtomicInteger VOTES = new AtomicInteger(1_000_000_000);
 
     /** Debounce under the default properties plus a margin. */
     protected static final Duration PAST_DEBOUNCE = Duration.ofSeconds(11);
@@ -68,11 +75,18 @@ public abstract class AbstractTasteIntegrationTest extends AbstractGroupIntegrat
 
     /** A cached movie more popular than anything seeded before it. */
     protected int topMovie(int genre, String certification) {
-        return movie(genre, certification, POPULARITY.incrementAndGet());
+        return topMovie(genre, certification, Map.of());
     }
 
     protected int topMovie(int genre, String certification, Map<String, String> levels) {
-        return movie(genre, certification, POPULARITY.incrementAndGet(), levels);
+        int id = movie(genre, certification, POPULARITY.incrementAndGet(), levels);
+        setVoteCount(id, VOTES.incrementAndGet());
+        return id;
+    }
+
+    /** Sets a movie's TMDB vote count (calibration orders its fallback by it). */
+    protected void setVoteCount(int movieId, Integer votes) {
+        jdbc.update("update app.movies set vote_count = ? where id = ?", votes, movieId);
     }
 
     // ------------------------------------------------------------------------------- API helpers

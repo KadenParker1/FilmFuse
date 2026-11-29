@@ -6,17 +6,17 @@ import type { OnboardingStateDTO } from '../../types/api';
 import { PrefSliderRow } from '../taste/PrefSliderRow';
 import { Button, ErrorState, Skeleton } from '../ui';
 import { OnboardingFrame } from './OnboardingFrame';
-import { describeError, NEUTRAL_SCORE, prefsToSend } from './steps';
+import { describeError, NEUTRAL_SCORE, prefsToSend, stepNumber } from './steps';
 import { useAdvance } from './useAdvance';
 
 /** How many vibes show before "More vibes". */
 export const VIBES_SHOWN = 4;
 
-/** Step 5: 1–10 sliders for moods. Optional: untouched vibes aren't saved. */
+/** Vibes step: 1–10 sliders for moods. Optional: untouched vibes aren't saved. */
 export function VibesStep({ state }: { state: OnboardingStateDTO }) {
   const moods = useMoods();
   const save = useSaveMoodPrefs();
-  const nav = useAdvance(5);
+  const nav = useAdvance(stepNumber('Vibes'));
   const saved = useMemo(() => new Set(state.moodPrefs.map((p) => p.moodTag)), [state.moodPrefs]);
   const [values, setValues] = useState(() => new Map(state.moodPrefs.map((p) => [p.moodTag, p.score])));
   const [touched, setTouched] = useState<Set<string>>(() => new Set());
@@ -82,7 +82,7 @@ export function VibesStep({ state }: { state: OnboardingStateDTO }) {
 
   return (
     <OnboardingFrame
-      step={5}
+      step={stepNumber('Vibes')}
       title="Pick your vibes"
       subtitle="How much do you go for each kind of mood? Skip any you’re unsure about."
       onBack={nav.back}

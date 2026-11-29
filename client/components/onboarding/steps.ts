@@ -1,9 +1,16 @@
 import { ApiError } from '../../lib/apiClient';
 import { errorMessage } from '../ui';
 
-/** The onboarding flow's steps, 1-based (the server's `step` is the one the user is on; 0 = not started). */
-export const ONBOARDING_STEPS = ['You', 'Genres', 'Favourites', 'Calibration', 'Vibes', 'Comfort', 'Friends', 'Your taste'] as const;
+/**
+ * The onboarding flow's steps, 1-based (the server's `step` is the one the user is on; 0 = not started).
+ * Comfort comes before Calibration so the rating deck only offers movies within the user's limits.
+ */
+export const ONBOARDING_STEPS = ['You', 'Genres', 'Comfort', 'Favourites', 'Calibration', 'Vibes', 'Friends', 'Your taste'] as const;
+export type OnboardingStepName = (typeof ONBOARDING_STEPS)[number];
 export const TOTAL_STEPS = ONBOARDING_STEPS.length;
+
+/** The 1-based step number of a named step. */
+export const stepNumber = (name: OnboardingStepName): number => ONBOARDING_STEPS.indexOf(name) + 1;
 
 /** The step to show for a saved server step: 0 (not started) → 1, never past the last. */
 export function clampStep(step: number | null | undefined): number {

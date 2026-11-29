@@ -8,7 +8,7 @@ import { FavoritesStep } from '../../../components/onboarding/FavoritesStep';
 import { FriendsStep } from '../../../components/onboarding/FriendsStep';
 import { GenresStep } from '../../../components/onboarding/GenresStep';
 import { RevealStep } from '../../../components/onboarding/RevealStep';
-import { clampStep, onboardingPath, TOTAL_STEPS } from '../../../components/onboarding/steps';
+import { clampStep, ONBOARDING_STEPS, onboardingPath, TOTAL_STEPS } from '../../../components/onboarding/steps';
 import { VibesStep } from '../../../components/onboarding/VibesStep';
 import { YouStep } from '../../../components/onboarding/YouStep';
 import { ErrorState, Screen } from '../../../components/ui';
@@ -52,22 +52,23 @@ export default function OnboardingStepScreen() {
   }
 
   // Keyed by step so each one starts from the saved answers.
-  switch (requested) {
-    case 1:
-      return <YouStep key={1} profile={profile} />;
-    case 2:
-      return <GenresStep key={2} state={onboarding} />;
-    case 3:
-      return <FavoritesStep key={3} state={onboarding} />;
-    case 4:
-      return <CalibrationStep key={4} state={onboarding} />;
-    case 5:
-      return <VibesStep key={5} state={onboarding} />;
-    case 6:
-      return <ComfortStep key={6} state={onboarding} />;
-    case 7:
-      return <FriendsStep key={7} />;
+  switch (ONBOARDING_STEPS[requested - 1]) {
+    case 'You':
+      return <YouStep key={requested} profile={profile} />;
+    case 'Genres':
+      return <GenresStep key={requested} state={onboarding} />;
+    case 'Comfort':
+      return <ComfortStep key={requested} state={onboarding} />;
+    case 'Favourites':
+      return <FavoritesStep key={requested} state={onboarding} />;
+    case 'Calibration':
+      return <CalibrationStep key={requested} state={onboarding} />;
+    case 'Vibes':
+      return <VibesStep key={requested} state={onboarding} />;
+    case 'Friends':
+      return <FriendsStep key={requested} />;
     default:
-      return <RevealStep key={8} />;
+      return <RevealStep key={requested} />;
   }
 }
+

@@ -6,6 +6,7 @@ import com.pm.filmfuse.reco.dto.ContentLevel;
 import com.pm.filmfuse.reco.model.CandidateCriteria;
 import com.pm.filmfuse.reco.model.ContentFilter;
 import com.pm.filmfuse.reco.model.MovieContent;
+import com.pm.filmfuse.reco.model.PoolOrder;
 import java.sql.Array;
 import java.util.Arrays;
 import java.util.Collection;
@@ -46,6 +47,12 @@ public class MovieContentRepository {
      */
     public List<Integer> eligiblePool(ContentFilter filter, CandidateCriteria criteria, Collection<Integer> excluded,
                                       int limit) {
+        return eligiblePool(filter, criteria, excluded, limit, PoolOrder.POPULAR);
+    }
+
+    /** As {@link #eligiblePool(ContentFilter, CandidateCriteria, Collection, int)}, in {@code order}. */
+    public List<Integer> eligiblePool(ContentFilter filter, CandidateCriteria criteria, Collection<Integer> excluded,
+                                      int limit, PoolOrder order) {
         MapSqlParameterSource params = new MapSqlParameterSource("limit", limit)
                 .addValue("allowUnrated", filter.allowUnrated())
                 .addValue("excluded", intArrayLiteral(excluded));
@@ -80,7 +87,7 @@ public class MovieContentRepository {
             sql.append(" and m.genre_ids && cast(:genreIds as int[])");
             params.addValue("genreIds", intArrayLiteral(criteria.genreIds()));
         }
-        sql.append(" order by m.popularity desc nulls last, m.id limit :limit");
+        sql.append(" order by ").append(order.orderBy()).append(" limit :limit");
         return jdbc.queryForList(sql.toString(), params, Integer.class);
     }
 

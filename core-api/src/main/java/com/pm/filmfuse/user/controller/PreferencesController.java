@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The caller's stated taste (onboarding steps 2, 3 and 5, and the Taste editor). Each PUT replaces
+ * The caller's stated taste (the onboarding Genres, Favourites and Vibes steps, and the Taste editor). Each PUT replaces
  * the whole list and marks the vector dirty; the current values are in {@code GET /me/onboarding}
  * and {@code GET /me/taste-profile}.
  */

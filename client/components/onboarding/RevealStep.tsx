@@ -7,17 +7,17 @@ import { useTheme } from '../../theme/useTheme';
 import { PersonaCard } from '../taste/PersonaCard';
 import { Body, Button, ErrorState } from '../ui';
 import { OnboardingFrame } from './OnboardingFrame';
-import { describeError } from './steps';
+import { describeError, stepNumber } from './steps';
 import { useAdvance } from './useAdvance';
 
 /**
- * Step 8: completes onboarding (POST /me/onboarding/complete, which checks the minimums and starts
+ * Your taste step: completes onboarding (POST /me/onboarding/complete, which checks the minimums and starts
  * the first taste build), then shows the persona card, polling until the profile is FRESH.
  */
 export function RevealStep() {
   const router = useRouter();
   const { colors } = useTheme();
-  const nav = useAdvance(8);
+  const nav = useAdvance(stepNumber('Your taste'));
   const complete = useCompleteOnboarding();
   const taste = useTasteProfile({ enabled: complete.isSuccess, pollWhileNone: true });
   const started = useRef(false);
@@ -73,7 +73,7 @@ export function RevealStep() {
 
   return (
     <OnboardingFrame
-      step={8}
+      step={stepNumber('Your taste')}
       title="Your taste"
       subtitle="Here’s what we learned. It gets sharper every time you rate something."
       onBack={complete.isSuccess ? undefined : nav.back}

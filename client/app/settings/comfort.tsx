@@ -89,7 +89,7 @@ function ComfortForm({ initial }: { initial: ComfortSettingsDTO }) {
   );
 }
 
-/** Settings → Comfort settings: the caller's content limits. Onboarding step 6 reuses the pickers. */
+/** Settings → Comfort settings: the caller's content limits. The onboarding Comfort step reuses the pickers. */
 export default function ComfortSettingsScreen() {
   const comfort = useComfortSettings();
 

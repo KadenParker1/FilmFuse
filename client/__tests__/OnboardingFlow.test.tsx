@@ -39,6 +39,7 @@ import { createTestQueryClient, renderWithClient } from '../test-utils/render';
 import { routerState } from '../test-utils/router';
 import type { OnboardingStateDTO, ProfileResponseDTO } from '../types/api';
 import { slideTo } from '../test-utils/slider';
+import { stepNumber } from '../components/onboarding/steps';
 
 notifyManager.setScheduler((cb) => cb());
 
@@ -184,9 +185,9 @@ describe('onboarding routing', () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-describe('step 1: You', () => {
+describe('You step', () => {
   it('shows the initials of the name being typed on the avatar (bug 4: it showed "?")', async () => {
-    await open(1, makeOnboardingState(), [], { ...profile, displayName: null, username: null, profileImageUrl: null });
+    await open(stepNumber('You'), makeOnboardingState(), [], { ...profile, displayName: null, username: null, profileImageUrl: null });
     expect(screen.getByTestId('avatar-initials')).toHaveTextContent('?');
     await fireEvent.changeText(screen.getByLabelText('Display name'), 'Grace Hopper');
     expect(screen.getByTestId('avatar-initials')).toHaveTextContent('GH');
@@ -198,7 +199,7 @@ describe('step 1: You', () => {
   });
 
   it('shows progress, prefills the profile and has no Back', async () => {
-    await open(1, makeOnboardingState());
+    await open(stepNumber('You'), makeOnboardingState());
     expect(screen.getByTestId('onboarding-step')).toHaveTextContent('Step 1 of 8');
     expect(screen.getByTestId('onboarding-progress').props.accessibilityValue).toMatchObject({ now: 1, max: 8 });
     expect(screen.getByLabelText('Display name')).toHaveDisplayValue('Ada Lovelace');
@@ -207,29 +208,29 @@ describe('step 1: You', () => {
     expect(continueButton()).toBeEnabled();
   });
 
-  it('skips the PATCH when nothing changed and records step 2 before moving on', async () => {
-    const { api } = await open(1, makeOnboardingState());
+  it('skips the PATCH when nothing changed and records the next step before moving on', async () => {
+    const { api } = await open(stepNumber('You'), makeOnboardingState());
     await fireEvent.press(continueButton());
-    await expectAdvancedTo(api, 2);
+    await expectAdvancedTo(api, stepNumber('You') + 1);
     expect(api.callsTo('PATCH', '/me')).toHaveLength(0);
   });
 
   it('PATCHes changed fields first', async () => {
     mockAvailability.mockReturnValue(queryResult({ data: { username: 'ada_l', valid: true, available: true } }));
-    const { api } = await open(1, makeOnboardingState(), [
+    const { api } = await open(stepNumber('You'), makeOnboardingState(), [
       { method: 'PATCH', path: '/me', body: { ...profile, username: 'ada_l', displayName: 'Ada' } },
     ]);
     await fireEvent.changeText(screen.getByLabelText('Display name'), 'Ada');
     await fireEvent.changeText(screen.getByLabelText('Username'), 'Ada_L');
     await waitFor(() => expect(screen.getByTestId('username-status')).toHaveTextContent(/available/i));
     await fireEvent.press(continueButton());
-    await expectAdvancedTo(api, 2);
+    await expectAdvancedTo(api, stepNumber('You') + 1);
     expect(api.callsTo('PATCH', '/me')[0]?.body).toEqual({ username: 'ada_l', displayName: 'Ada' });
   });
 
   it('blocks Continue while the username is taken', async () => {
     mockAvailability.mockReturnValue(queryResult({ data: { username: 'grace', valid: true, available: false } }));
-    const { api } = await open(1, makeOnboardingState());
+    const { api } = await open(stepNumber('You'), makeOnboardingState());
     await fireEvent.changeText(screen.getByLabelText('Username'), 'grace');
     await waitFor(() => expect(screen.getByTestId('username-status')).toHaveTextContent('Already taken'));
     expect(continueButton()).toBeDisabled();
@@ -238,7 +239,7 @@ describe('step 1: You', () => {
 
   it('shows PATCH field errors inline and stays put', async () => {
     mockAvailability.mockReturnValue(queryResult({ data: { username: 'bob', valid: true, available: true } }));
-    const { api } = await open(1, makeOnboardingState(), [
+    const { api } = await open(stepNumber('You'), makeOnboardingState(), [
       { method: 'PATCH', path: '/me', status: 400, body: { message: 'Invalid', fieldErrors: { username: 'Username is reserved.' } } },
     ]);
     await fireEvent.changeText(screen.getByLabelText('Username'), 'bob');
@@ -250,7 +251,7 @@ describe('step 1: You', () => {
   });
 
   it('shows a failed step save and does not navigate', async () => {
-    await open(1, makeOnboardingState(), [
+    await open(stepNumber('You'), makeOnboardingState(), [
       { method: 'PUT', path: '/me/onboarding/step', status: 400, body: { message: 'Step must be between 0 and 8' } },
     ]);
     await fireEvent.press(continueButton());
@@ -260,7 +261,7 @@ describe('step 1: You', () => {
 
   it('offers the photo picker and sign out', async () => {
     (pickSquarePhoto as jest.Mock).mockResolvedValue({ cancelled: true });
-    await open(1, makeOnboardingState());
+    await open(stepNumber('You'), makeOnboardingState());
     await fireEvent.press(screen.getByRole('button', { name: 'Change photo' }));
     await waitFor(() => expect(pickSquarePhoto).toHaveBeenCalledWith('library'));
     await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
@@ -269,12 +270,12 @@ describe('step 1: You', () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-describe('step 2: Genres', () => {
+describe('Genres step', () => {
   const genreRoute: Route = { path: '/genres', body: GENRES };
   const slide = (name: string, v: number) => slideTo(name, v);
 
   it('starts every slider at 5 with Continue locked and a live hint', async () => {
-    await open(2, makeOnboardingState({ step: 2 }), [genreRoute]);
+    await open(stepNumber('Genres'), makeOnboardingState({ step: stepNumber('Genres') }), [genreRoute]);
     await waitFor(() => expect(screen.getByTestId('genre-row-28')).toBeOnTheScreen());
     for (const g of GENRES) expect(screen.getByLabelText(g.name).props.accessibilityValue.now).toBe(5);
     expect(continueButton()).toBeDisabled();
@@ -294,8 +295,8 @@ describe('step 2: Genres', () => {
     expect(continueButton()).toBeDisabled();
   });
 
-  it('saves touched genres, records step 3, then moves on', async () => {
-    const { api } = await open(2, makeOnboardingState({ step: 2 }), [
+  it('saves touched genres, records the next step, then moves on', async () => {
+    const { api } = await open(stepNumber('Genres'), makeOnboardingState({ step: stepNumber('Genres') }), [
       genreRoute,
       { method: 'PUT', path: '/me/preferences/genres', body: (b: unknown) => b },
     ]);
@@ -306,7 +307,7 @@ describe('step 2: Genres', () => {
     await slide('Horror', 1);
     await slide('Romance', 3);
     await fireEvent.press(continueButton());
-    await expectAdvancedTo(api, 3);
+    await expectAdvancedTo(api, stepNumber('Genres') + 1);
     expect(api.callsTo('PUT', '/me/preferences/genres')[0]?.body).toEqual([
       { genreId: 28, score: 9 },
       { genreId: 35, score: 8 },
@@ -327,19 +328,19 @@ describe('step 2: Genres', () => {
       { genreId: 27, score: 2 },
       { genreId: 878, score: 5 },
     ];
-    const { api } = await open(2, makeOnboardingState({ step: 3, genrePrefs: saved }), [
+    const { api } = await open(stepNumber('Genres'), makeOnboardingState({ step: stepNumber('Genres') + 1, genrePrefs: saved }), [
       genreRoute,
       { method: 'PUT', path: '/me/preferences/genres', body: (b: unknown) => b },
     ]);
     await waitFor(() => expect(screen.getByLabelText('Action').props.accessibilityValue.now).toBe(9));
     await slide('Romance', 7);
     await fireEvent.press(continueButton());
-    await expectAdvancedTo(api, 3);
+    await expectAdvancedTo(api, stepNumber('Genres') + 1);
     expect(api.callsTo('PUT', '/me/preferences/genres')[0]?.body).toEqual([...saved, { genreId: 10749, score: 7 }]);
   });
 
   it('shows server validation errors inline and does not advance', async () => {
-    const { api } = await open(2, makeOnboardingState({ step: 2 }), [
+    const { api } = await open(stepNumber('Genres'), makeOnboardingState({ step: stepNumber('Genres') }), [
       genreRoute,
       { method: 'PUT', path: '/me/preferences/genres', status: 400, body: { message: 'Duplicate genre 28' } },
     ]);
@@ -352,8 +353,8 @@ describe('step 2: Genres', () => {
     expect(api.callsTo('PUT', '/me/onboarding/step')).toHaveLength(0);
   });
 
-  it('goes Back to step 1, and retries a failed genre load', async () => {
-    const api = (await open(2, makeOnboardingState({ step: 2 }), [
+  it('goes Back to the previous step, and retries a failed genre load', async () => {
+    const api = (await open(stepNumber('Genres'), makeOnboardingState({ step: stepNumber('Genres') }), [
       { path: '/genres', status: 500, body: { message: 'x' }, times: 1 },
       genreRoute,
     ])).api;
@@ -363,12 +364,12 @@ describe('step 2: Genres', () => {
     await waitFor(() => expect(screen.getByTestId('genre-row-28')).toBeOnTheScreen());
     expect(api.callsTo('GET', '/genres')).toHaveLength(2);
     await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
-    expect(routerState.router.replace).toHaveBeenCalledWith('/onboarding/1');
+    expect(routerState.router.replace).toHaveBeenCalledWith(`/onboarding/${stepNumber('Genres') - 1}`);
   });
 });
 
 // ---------------------------------------------------------------------------------------------
-describe('step 3: Favourites', () => {
+describe('Favourites step', () => {
   const popular = [1, 2, 3, 4, 5].map((id) => makeMovie({ id, title: `Pop ${id}`, releaseYear: 2000 + id }));
   const routes: Route[] = [
     { path: '/movies/popular', body: { items: popular, nextCursor: null } },
@@ -382,7 +383,7 @@ describe('step 3: Favourites', () => {
   });
 
   it('picks 3–10 from popular or search, ranks them, then saves ranks', async () => {
-    const { api } = await open(3, makeOnboardingState({ step: 3 }), routes);
+    const { api } = await open(stepNumber('Favourites'), makeOnboardingState({ step: stepNumber('Favourites') }), routes);
     await waitFor(() => expect(screen.getByTestId('favorites-results')).toBeOnTheScreen());
     expect(screen.getByTestId('favorites-count')).toHaveTextContent('0 of 10 picked');
     expect(continueButton()).toBeDisabled();
@@ -409,7 +410,7 @@ describe('step 3: Favourites', () => {
     expect(screen.getByRole('button', { name: 'Move Pop 2 down in favourites' })).toBeDisabled();
 
     await fireEvent.press(continueButton());
-    await expectAdvancedTo(api, 4);
+    await expectAdvancedTo(api, stepNumber('Favourites') + 1);
     expect(api.callsTo('PUT', '/me/preferences/favorites')[0]?.body).toEqual([
       { movieId: 100, rank: 1 },
       { movieId: 1, rank: 2 },
@@ -419,7 +420,7 @@ describe('step 3: Favourites', () => {
 
   it('unpicks from the grid or the list, and stops at 10', async () => {
     const saved = Array.from({ length: 10 }, (_, i) => ({ rank: 10 - i, movie: makeMovie({ id: 50 + i, title: `Fav ${50 + i}` }) }));
-    await open(3, makeOnboardingState({ step: 3, favorites: saved }), routes);
+    await open(stepNumber('Favourites'), makeOnboardingState({ step: stepNumber('Favourites'), favorites: saved }), routes);
     await waitFor(() => expect(screen.getByTestId('favorites-results')).toBeOnTheScreen());
     // Sorted by saved rank.
     expect(screen.getByTestId('favorite-1')).toHaveTextContent(/Fav 59/);
@@ -436,7 +437,7 @@ describe('step 3: Favourites', () => {
   });
 
   it('shows a server error from the save', async () => {
-    const { api } = await open(3, makeOnboardingState({ step: 3 }), [
+    const { api } = await open(stepNumber('Favourites'), makeOnboardingState({ step: stepNumber('Favourites') }), [
       { method: 'PUT', path: '/me/preferences/favorites', status: 400, body: { message: 'Duplicate rank 1' } },
       ...routes,
     ]);
@@ -450,7 +451,7 @@ describe('step 3: Favourites', () => {
   });
 
   it('says when a search finds nothing', async () => {
-    await open(3, makeOnboardingState({ step: 3 }), [
+    await open(stepNumber('Favourites'), makeOnboardingState({ step: stepNumber('Favourites') }), [
       { path: '/movies/search?q=zzz', body: { items: [], nextCursor: null } },
       ...routes,
     ]);
@@ -480,7 +481,7 @@ describe('step 3: Favourites', () => {
     };
 
     it('starts collapsed and empty, says why it asks, and continues with none', async () => {
-      const { api } = await open(3, makeOnboardingState({ step: 3 }), leastRoutes);
+      const { api } = await open(stepNumber('Favourites'), makeOnboardingState({ step: stepNumber('Favourites') }), leastRoutes);
       await waitFor(() => expect(screen.getByTestId('favorites-results')).toBeOnTheScreen());
       expect(screen.getByText('Any movies you couldn’t stand?')).toBeOnTheScreen();
       expect(screen.getByTestId('least-favorites-section')).toHaveTextContent(/Optional, up to 5\. It helps us steer away from what you don’t like/);
@@ -490,25 +491,25 @@ describe('step 3: Favourites', () => {
       await pickFavorites('Pop 1', 'Pop 2', 'Pop 3');
       expect(continueButton()).toBeEnabled();
       await fireEvent.press(continueButton());
-      await expectAdvancedTo(api, 4);
+      await expectAdvancedTo(api, stepNumber('Favourites') + 1);
       expect(api.callsTo('PUT', '/me/preferences/favorites')).toHaveLength(1);
       expect(api.callsTo('PUT', '/me/preferences/least-favorites')).toHaveLength(0);
     });
 
     it('expanded but left empty still continues without saving least favourites', async () => {
-      const { api } = await open(3, makeOnboardingState({ step: 3 }), leastRoutes);
+      const { api } = await open(stepNumber('Favourites'), makeOnboardingState({ step: stepNumber('Favourites') }), leastRoutes);
       await waitFor(() => expect(screen.getByTestId('favorites-results')).toBeOnTheScreen());
       await expandLeast();
       expect(screen.getByTestId('least-favorites-count')).toHaveTextContent('0 of 5 picked');
       expect(screen.queryByTestId('least-favorite-1')).toBeNull();
       await pickFavorites('Pop 1', 'Pop 2', 'Pop 3');
       await fireEvent.press(continueButton());
-      await expectAdvancedTo(api, 4);
+      await expectAdvancedTo(api, stepNumber('Favourites') + 1);
       expect(api.callsTo('PUT', '/me/preferences/least-favorites')).toHaveLength(0);
     });
 
     it('adds, reorders, removes, stops at 5, then saves both lists in rank order', async () => {
-      const { api } = await open(3, makeOnboardingState({ step: 3 }), leastRoutes);
+      const { api } = await open(stepNumber('Favourites'), makeOnboardingState({ step: stepNumber('Favourites') }), leastRoutes);
       await waitFor(() => expect(screen.getByTestId('favorites-results')).toBeOnTheScreen());
       await pickFavorites('Pop 1', 'Pop 2', 'Pop 3');
       await expandLeast();
@@ -544,7 +545,7 @@ describe('step 3: Favourites', () => {
       expect(screen.getByRole('button', { name: 'Move Pop 1 up in favourites' })).toBeDisabled();
 
       await fireEvent.press(continueButton());
-      await expectAdvancedTo(api, 4);
+      await expectAdvancedTo(api, stepNumber('Favourites') + 1);
       expect(api.callsTo('PUT', '/me/preferences/favorites')[0]?.body).toEqual([
         { movieId: 1, rank: 1 },
         { movieId: 2, rank: 2 },
@@ -562,7 +563,7 @@ describe('step 3: Favourites', () => {
     });
 
     it('won’t put a movie in both lists: it shows disabled with the reason', async () => {
-      await open(3, makeOnboardingState({ step: 3 }), leastRoutes);
+      await open(stepNumber('Favourites'), makeOnboardingState({ step: stepNumber('Favourites') }), leastRoutes);
       await waitFor(() => expect(screen.getByTestId('favorites-results')).toBeOnTheScreen());
       await pickFavorites('Pop 1');
       await expandLeast();
@@ -586,7 +587,7 @@ describe('step 3: Favourites', () => {
     });
 
     it('shows the server’s overlap error and stays on the step', async () => {
-      const { api } = await open(3, makeOnboardingState({ step: 3 }), [
+      const { api } = await open(stepNumber('Favourites'), makeOnboardingState({ step: stepNumber('Favourites') }), [
         {
           method: 'PUT',
           path: '/me/preferences/least-favorites',
@@ -612,14 +613,14 @@ describe('step 3: Favourites', () => {
 
     it('resumes with saved least favourites, expanded and in rank order', async () => {
       const state = makeOnboardingState({
-        step: 3,
+        step: stepNumber('Favourites'),
         favorites: [1, 2, 3].map((id) => ({ rank: id, movie: many[id - 1]! })),
         leastFavorites: [
           { rank: 2, movie: many[4]! },
           { rank: 1, movie: many[5]! },
         ],
       });
-      const { api } = await open(3, state, leastRoutes);
+      const { api } = await open(stepNumber('Favourites'), state, leastRoutes);
       await waitFor(() => expect(screen.getByTestId('least-favorites-results')).toBeOnTheScreen());
       expect(screen.queryByRole('button', { name: 'Add movies you couldn’t stand' })).toBeNull();
       expect(screen.getByTestId('least-favorites-count')).toHaveTextContent('2 of 5 picked');
@@ -632,38 +633,38 @@ describe('step 3: Favourites', () => {
       await fireEvent.press(screen.getByRole('button', { name: 'Remove Pop 6 from least favourites' }));
       await fireEvent.press(screen.getByRole('button', { name: 'Remove Pop 5 from least favourites' }));
       await fireEvent.press(continueButton());
-      await expectAdvancedTo(api, 4);
+      await expectAdvancedTo(api, stepNumber('Favourites') + 1);
       expect(api.callsTo('PUT', '/me/preferences/least-favorites')[0]?.body).toEqual([]);
     });
 
     it('resumes unchanged without re-saving least favourites', async () => {
       const state = makeOnboardingState({
-        step: 3,
+        step: stepNumber('Favourites'),
         favorites: [1, 2, 3].map((id) => ({ rank: id, movie: many[id - 1]! })),
         leastFavorites: [{ rank: 1, movie: many[5]! }],
       });
-      const { api } = await open(3, state, leastRoutes);
+      const { api } = await open(stepNumber('Favourites'), state, leastRoutes);
       await waitFor(() => expect(screen.getByTestId('least-favorites-results')).toBeOnTheScreen());
       await fireEvent.press(continueButton());
-      await expectAdvancedTo(api, 4);
+      await expectAdvancedTo(api, stepNumber('Favourites') + 1);
       expect(api.callsTo('PUT', '/me/preferences/least-favorites')).toHaveLength(0);
     });
 
     it('moving a saved least favourite into favourites saves the least favourites first', async () => {
       const state = makeOnboardingState({
-        step: 3,
+        step: stepNumber('Favourites'),
         favorites: [1, 2, 3].map((id) => ({ rank: id, movie: many[id - 1]! })),
         leastFavorites: [
           { rank: 1, movie: many[5]! },
           { rank: 2, movie: many[6]! },
         ],
       });
-      const { api } = await open(3, state, leastRoutes);
+      const { api } = await open(stepNumber('Favourites'), state, leastRoutes);
       await waitFor(() => expect(screen.getByTestId('least-favorites-results')).toBeOnTheScreen());
       await fireEvent.press(screen.getByRole('button', { name: 'Remove Pop 6 from least favourites' }));
       await pickFavorites('Pop 6');
       await fireEvent.press(continueButton());
-      await expectAdvancedTo(api, 4);
+      await expectAdvancedTo(api, stepNumber('Favourites') + 1);
       const puts = api.calls().filter((c) => c.method === 'PUT' && c.path.startsWith('/me/preferences'));
       expect(puts).toEqual([
         { method: 'PUT', path: '/me/preferences/least-favorites', body: [{ movieId: 7, rank: 1 }] },
@@ -678,11 +679,11 @@ describe('step 3: Favourites', () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-describe('step 4: Calibration', () => {
+describe('Calibration step', () => {
   const cards = Array.from({ length: 10 }, (_, i) => makeMovie({ id: 300 + i, title: `Cal ${i}` }));
 
   it('embeds the deck and advances from Done once 10 are rated', async () => {
-    const { api } = await open(4, makeOnboardingState({ step: 4, calibrationRatedCount: 9 }), [
+    const { api } = await open(stepNumber('Calibration'), makeOnboardingState({ step: stepNumber('Calibration'), calibrationRatedCount: 9 }), [
       { path: '/me/calibration/next?count=10', body: cards },
       { method: 'POST', path: '/me/ratings/batch', status: 204 },
     ]);
@@ -691,26 +692,26 @@ describe('step 4: Calibration', () => {
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Rate 5' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
-    await expectAdvancedTo(api, 5);
+    await expectAdvancedTo(api, stepNumber('Calibration') + 1);
     expect(api.callsTo('POST', '/me/ratings/batch')[0]?.body).toEqual([{ movieId: 300, score: 5, unseen: false }]);
   });
 
-  it('goes Back to step 3', async () => {
-    await open(4, makeOnboardingState({ step: 4 }), [{ path: '/me/calibration/next?count=10', body: cards }]);
+  it('goes Back to the previous step', async () => {
+    await open(stepNumber('Calibration'), makeOnboardingState({ step: stepNumber('Calibration') }), [{ path: '/me/calibration/next?count=10', body: cards }]);
     await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
-    expect(routerState.router.replace).toHaveBeenCalledWith('/onboarding/3');
+    expect(routerState.router.replace).toHaveBeenCalledWith(`/onboarding/${stepNumber('Calibration') - 1}`);
   });
 });
 
 // ---------------------------------------------------------------------------------------------
-describe('step 5: Vibes', () => {
+describe('Vibes step', () => {
   const moodRoutes: Route[] = [
     { path: '/moods', body: MOODS },
     { method: 'PUT', path: '/me/preferences/moods', body: (b: unknown) => b },
   ];
 
   it('shows 4 vibes, then the rest under "More vibes"', async () => {
-    await open(5, makeOnboardingState({ step: 5 }), moodRoutes);
+    await open(stepNumber('Vibes'), makeOnboardingState({ step: stepNumber('Vibes') }), moodRoutes);
     await waitFor(() => expect(screen.getByTestId('mood-row-mind-bending')).toBeOnTheScreen());
     expect(screen.getByTestId('mood-row-edge-of-seat')).toBeOnTheScreen();
     expect(screen.queryByTestId('mood-row-tearjerker')).toBeNull();
@@ -720,20 +721,20 @@ describe('step 5: Vibes', () => {
   });
 
   it('is skippable: nothing touched → no mood save', async () => {
-    const { api } = await open(5, makeOnboardingState({ step: 5 }), moodRoutes);
+    const { api } = await open(stepNumber('Vibes'), makeOnboardingState({ step: stepNumber('Vibes') }), moodRoutes);
     await waitFor(() => expect(screen.getByTestId('mood-row-cozy')).toBeOnTheScreen());
     expect(continueButton()).toBeEnabled();
     await fireEvent.press(continueButton());
-    await expectAdvancedTo(api, 6);
+    await expectAdvancedTo(api, stepNumber('Vibes') + 1);
     expect(api.callsTo('PUT', '/me/preferences/moods')).toHaveLength(0);
   });
 
   it('saves touched (and previously saved) vibes', async () => {
-    const { api } = await open(5, makeOnboardingState({ step: 5, moodPrefs: [{ moodTag: 'feel-good', score: 9 }] }), moodRoutes);
+    const { api } = await open(stepNumber('Vibes'), makeOnboardingState({ step: stepNumber('Vibes'), moodPrefs: [{ moodTag: 'feel-good', score: 9 }] }), moodRoutes);
     await waitFor(() => expect(screen.getByTestId('mood-row-cozy')).toBeOnTheScreen());
     await slideTo('Cozy', 8);
     await fireEvent.press(continueButton());
-    await expectAdvancedTo(api, 6);
+    await expectAdvancedTo(api, stepNumber('Vibes') + 1);
     expect(api.callsTo('PUT', '/me/preferences/moods')[0]?.body).toEqual([
       { moodTag: 'cozy', score: 8 },
       { moodTag: 'feel-good', score: 9 },
@@ -741,7 +742,7 @@ describe('step 5: Vibes', () => {
   });
 
   it('shows a server error from the save', async () => {
-    const { api } = await open(5, makeOnboardingState({ step: 5 }), [
+    const { api } = await open(stepNumber('Vibes'), makeOnboardingState({ step: stepNumber('Vibes') }), [
       { method: 'PUT', path: '/me/preferences/moods', status: 400, body: { message: 'Unknown mood tag' } },
       ...moodRoutes,
     ]);
@@ -754,10 +755,22 @@ describe('step 5: Vibes', () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-describe('step 6: Comfort', () => {
+describe('Comfort step', () => {
+  it('comes right after Genres and leads to Favourites, before the rating deck', async () => {
+    const { api } = await open(stepNumber('Comfort'), makeOnboardingState({ step: stepNumber('Comfort') }), [
+      { method: 'PUT', path: '/me/settings/comfort', body: (b: unknown) => b },
+    ]);
+    await fireEvent.press(continueButton());
+    await expectAdvancedTo(api, stepNumber('Favourites'));
+    // Comfort is saved before the step moves on, so the later deck request is filtered by it.
+    const order = api.calls().filter((c) => c.method === 'PUT').map((c) => c.path);
+    expect(order).toEqual(['/me/settings/comfort', '/me/onboarding/step']);
+    expect(stepNumber('Comfort')).toBe(stepNumber('Genres') + 1);
+  });
+
   it('reuses the comfort pickers, prefilled, and saves via PUT /me/settings/comfort', async () => {
     const comfort = makeComfort({ maxCertification: 'R', contentLimits: { SEXUAL: 'NONE' } });
-    const { api, client } = await open(6, makeOnboardingState({ step: 6, comfort }), [
+    const { api, client } = await open(stepNumber('Comfort'), makeOnboardingState({ step: stepNumber('Comfort'), comfort }), [
       { method: 'PUT', path: '/me/settings/comfort', body: (b: unknown) => b },
     ]);
     expect(screen.getByRole('radio', { name: 'R' })).toBeChecked();
@@ -768,7 +781,7 @@ describe('step 6: Comfort', () => {
     await fireEvent.press(screen.getByRole('radio', { name: 'Violence & gore: Mild' }));
     await fireEvent(screen.getByLabelText('Allow movies with unknown ratings'), 'valueChange', true);
     await fireEvent.press(continueButton());
-    await expectAdvancedTo(api, 7);
+    await expectAdvancedTo(api, stepNumber('Comfort') + 1);
     const sent = { maxCertification: 'PG_13', contentLimits: { VIOLENCE: 'MILD' }, allowUnrated: true };
     expect(api.callsTo('PUT', '/me/settings/comfort')[0]?.body).toEqual(sent);
     expect(client.getQueryData(queryKeys.comfortSettings)).toEqual(sent);
@@ -776,7 +789,7 @@ describe('step 6: Comfort', () => {
 
   it('shows an old NONE for violence / frightening as Mild and sends MILD', async () => {
     const comfort = makeComfort({ maxCertification: 'PG', contentLimits: { VIOLENCE: 'NONE', FRIGHTENING: 'NONE', LANGUAGE: 'NONE' } });
-    const { api } = await open(6, makeOnboardingState({ step: 6, comfort }), [
+    const { api } = await open(stepNumber('Comfort'), makeOnboardingState({ step: stepNumber('Comfort'), comfort }), [
       { method: 'PUT', path: '/me/settings/comfort', body: (b: unknown) => b },
     ]);
     expect(screen.getByRole('radio', { name: 'Violence & gore: Mild' })).toBeChecked();
@@ -785,7 +798,7 @@ describe('step 6: Comfort', () => {
     expect(screen.queryByRole('radio', { name: 'Frightening & intense: None' })).toBeNull();
     expect(screen.getByRole('radio', { name: 'Language: None' })).toBeChecked();
     await fireEvent.press(continueButton());
-    await expectAdvancedTo(api, 7);
+    await expectAdvancedTo(api, stepNumber('Comfort') + 1);
     expect(api.callsTo('PUT', '/me/settings/comfort')[0]?.body).toEqual({
       maxCertification: 'PG',
       contentLimits: { VIOLENCE: 'MILD', FRIGHTENING: 'MILD', LANGUAGE: 'NONE' },
@@ -794,7 +807,7 @@ describe('step 6: Comfort', () => {
   });
 
   it.each([['G'], ['PG'], ['PG-13']])('hides "Sex & nudity" at %s and shows it again at R', async (label) => {
-    await open(6, makeOnboardingState({ step: 6, comfort: makeComfort({ maxCertification: null, contentLimits: {} }) }), []);
+    await open(stepNumber('Comfort'), makeOnboardingState({ step: stepNumber('Comfort'), comfort: makeComfort({ maxCertification: null, contentLimits: {} }) }), []);
     expect(screen.getByText('Sex & nudity')).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('radio', { name: label }));
     expect(screen.queryByText('Sex & nudity')).toBeNull();
@@ -805,7 +818,7 @@ describe('step 6: Comfort', () => {
   });
 
   it('shows a server error and stays', async () => {
-    const { api } = await open(6, makeOnboardingState({ step: 6 }), [
+    const { api } = await open(stepNumber('Comfort'), makeOnboardingState({ step: stepNumber('Comfort') }), [
       { method: 'PUT', path: '/me/settings/comfort', status: 400, body: { message: 'Invalid', fieldErrors: { maxCertification: 'Unknown rating.' } } },
     ]);
     await fireEvent.press(continueButton());
@@ -815,9 +828,9 @@ describe('step 6: Comfort', () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-describe('step 7: Find friends', () => {
+describe('Find friends step', () => {
   it('shows the invite card, searches people, and continues', async () => {
-    const { api } = await open(7, makeOnboardingState({ step: 7 }), [
+    const { api } = await open(stepNumber('Friends'), makeOnboardingState({ step: stepNumber('Friends') }), [
       { path: '/users/search?q=gr', body: { items: [makeUser()], nextCursor: null } },
     ]);
     expect(screen.getByRole('button', { name: 'Share invite link' })).toBeOnTheScreen();
@@ -825,11 +838,11 @@ describe('step 7: Find friends', () => {
     await waitFor(() => expect(screen.getByText('Grace Hopper')).toBeOnTheScreen());
     expect(screen.queryByRole('button', { name: 'Share invite link' })).toBeNull();
     await fireEvent.press(continueButton());
-    await expectAdvancedTo(api, 8);
+    await expectAdvancedTo(api, stepNumber('Friends') + 1);
   });
 
   it('shares an invite link', async () => {
-    const { api } = await open(7, makeOnboardingState({ step: 7 }), [
+    const { api } = await open(stepNumber('Friends'), makeOnboardingState({ step: stepNumber('Friends') }), [
       { method: 'POST', path: '/invites', body: { token: 't', url: 'https://filmfuse.app/invite/t', expiresAt: '2026-11-01T00:00:00Z' } },
     ]);
     await fireEvent.press(screen.getByRole('button', { name: 'Share invite link' }));
@@ -839,11 +852,11 @@ describe('step 7: Find friends', () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-describe('step 8: Taste reveal', () => {
+describe('Taste reveal step', () => {
   const done = makeProfile({ ...profile, onboardingCompleted: true, onboardingCompletedAt: '2026-10-16T00:00:00Z' });
 
   it('completes onboarding, shows the persona while the first build runs, then lets you in', async () => {
-    const { api, client } = await open(8, makeOnboardingState({ step: 8 }), [
+    const { api, client } = await open(stepNumber('Your taste'), makeOnboardingState({ step: stepNumber('Your taste') }), [
       { method: 'POST', path: '/me/onboarding/complete', body: done },
       { path: '/me/taste-profile', body: makeTasteProfile({ status: 'REBUILDING' }), times: 1 },
       { path: '/me/taste-profile', body: makeTasteProfile({ status: 'FRESH' }) },
@@ -860,7 +873,7 @@ describe('step 8: Taste reveal', () => {
   });
 
   it('hides the "still tuning" line once the profile is FRESH', async () => {
-    await open(8, makeOnboardingState({ step: 8 }), [
+    await open(stepNumber('Your taste'), makeOnboardingState({ step: stepNumber('Your taste') }), [
       { method: 'POST', path: '/me/onboarding/complete', body: done },
       { path: '/me/taste-profile', body: makeTasteProfile({ status: 'FRESH' }) },
     ]);
@@ -869,7 +882,7 @@ describe('step 8: Taste reveal', () => {
   });
 
   it('shows the minimums error from the server, with Back and Try again', async () => {
-    const { api } = await open(8, makeOnboardingState({ step: 8 }), [
+    const { api } = await open(stepNumber('Your taste'), makeOnboardingState({ step: stepNumber('Your taste') }), [
       { method: 'POST', path: '/me/onboarding/complete', status: 400, body: { message: 'Pick at least 3 favourites first.' }, times: 1 },
       { method: 'POST', path: '/me/onboarding/complete', body: done },
       { path: '/me/taste-profile', body: makeTasteProfile({ status: 'FRESH' }) },
@@ -877,7 +890,7 @@ describe('step 8: Taste reveal', () => {
     await waitFor(() => expect(screen.getByTestId('reveal-error')).toHaveTextContent(/Pick at least 3 favourites first\./));
     expect(continueButton('Start exploring')).toBeDisabled();
     await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
-    expect(routerState.router.replace).toHaveBeenCalledWith('/onboarding/7');
+    expect(routerState.router.replace).toHaveBeenCalledWith(`/onboarding/${stepNumber('Your taste') - 1}`);
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.getByTestId('persona-card')).toBeOnTheScreen());
     expect(api.callsTo('POST', '/me/onboarding/complete')).toHaveLength(2);
@@ -885,7 +898,7 @@ describe('step 8: Taste reveal', () => {
   });
 
   it('shows a spinner while completing', async () => {
-    await open(8, makeOnboardingState({ step: 8 }), [{ method: 'POST', path: '/me/onboarding/complete', hang: true }]);
+    await open(stepNumber('Your taste'), makeOnboardingState({ step: stepNumber('Your taste') }), [{ method: 'POST', path: '/me/onboarding/complete', hang: true }]);
     expect(screen.getByTestId('reveal-completing')).toBeOnTheScreen();
     expect(continueButton('Start exploring')).toBeDisabled();
   });

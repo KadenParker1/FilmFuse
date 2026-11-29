@@ -47,7 +47,7 @@ export function useSetOnboardingStep() {
   });
 }
 
-/** Replaces every stated genre preference (onboarding step 2 and the Taste editor). */
+/** Replaces every stated genre preference (the onboarding Genres step and the Taste editor). */
 export function useSaveGenrePrefs() {
   const qc = useQueryClient();
   return useMutation({
@@ -59,7 +59,7 @@ export function useSaveGenrePrefs() {
   });
 }
 
-/** Replaces every stated mood preference (onboarding step 5 and the Taste editor). */
+/** Replaces every stated mood preference (the onboarding Vibes step and the Taste editor). */
 export function useSaveMoodPrefs() {
   const qc = useQueryClient();
   return useMutation({
