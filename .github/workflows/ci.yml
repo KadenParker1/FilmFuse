@@ -6,39 +6,64 @@ on:
   pull_request:
     branches: [master]
 
+# A newer push to the same branch cancels the run it replaces.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Every job pins its runner image (not ubuntu-latest), so a GitHub image change (new Ubuntu, new
+# Docker) can't turn CI red with no code change. Move up on purpose, in its own commit.
 jobs:
   core-api:
     name: core-api (Maven)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: core-api
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
           cache-dependency-path: core-api/pom.xml
 
-      # Testcontainers needs a Docker daemon; ubuntu-latest ships one and the test profile needs no secrets.
+      # Logs need a GitHub sign-in; annotations don't. Record what the tests run against.
+      - name: Runner environment
+        run: |
+          echo "::notice title=Runner::$(. /etc/os-release && echo "$PRETTY_NAME"), Docker $(docker version --format '{{.Server.Version}} (API {{.Server.APIVersion}})'), $(java -version 2>&1 | head -1)"
+
+      # Testcontainers needs a Docker daemon; the runner ships one and the test profile needs no secrets.
       - name: Run tests
         run: ./mvnw -B test
 
+      # Failed tests as public annotations (title = test, message = assertion + start of the trace).
+      - name: Annotate failed tests
+        if: failure()
+        run: python3 ../tools/ci/junit_annotations.py target/surefire-reports
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: core-api-surefire-reports
+          path: core-api/target/surefire-reports/
+          retention-days: 7
+
   ml-service:
     name: python-ml-service (pytest)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: python-ml-service
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: pip
@@ -54,8 +79,20 @@ jobs:
       - name: Lint
         run: ruff check .
 
+      - name: Runner environment
+        run: echo "::notice title=Runner::$(. /etc/os-release && echo "$PRETTY_NAME"), $(python --version)"
+
       - name: Test
-        run: pytest -q
+        run: pytest -q --junitxml=pytest-report.xml
+
+      - name: Annotate failed tests
+        if: failure()
+        run: python ../tools/ci/junit_annotations.py pytest-report.xml
+
+      - name: Lint and test CI tooling
+        run: |
+          ruff check ../tools/ci && ruff format --check ../tools/ci
+          pytest -q -p no:cacheprovider ../tools/ci
 
       # Local test-persona tooling (stdlib-only scripts; MovieLens-dependent tests use fixtures).
       - name: Lint test-persona tooling
@@ -68,13 +105,13 @@ jobs:
   # deploy. Build only (nothing is pushed); layers are cached between runs.
   docker:
     name: Docker images (${{ matrix.service }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         service: [core-api, python-ml-service]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -102,24 +139,24 @@ jobs:
   # plainly which type drifted rather than hiding inside a build log.
   api-type-drift:
     name: api.ts mirrors the core-api DTOs
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check for DTO drift
         run: python3 tools/check_api_type_drift.py
 
   client:
     name: client (Expo)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: client
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm

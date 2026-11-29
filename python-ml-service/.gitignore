@@ -6,3 +6,6 @@ __pycache__/
 .env
 eval/data/
 eval/reports/
+
+# CI test report (pytest --junitxml)
+pytest-report.xml
