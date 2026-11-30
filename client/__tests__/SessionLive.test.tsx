@@ -133,6 +133,14 @@ describe('SessionResultCard', () => {
     expect(screen.queryByTestId('everyone-likes-1')).toBeNull();
   });
 
+  it('shows the summary, but not on a vetoed result', async () => {
+    const movie = makeMovie({ id: 100, title: 'Heat', overview: 'A cop and a career thief collide.' });
+    const { rerender } = await render(<SessionResultCard {...props} result={makeResult({ movie })} />);
+    expect(screen.getByTestId('result-overview-100')).toHaveTextContent('A cop and a career thief collide.');
+    await rerender(<SessionResultCard {...props} result={makeResult({ movie, votes: { up: 0, down: 0, vetoed: true } })} />);
+    expect(screen.queryByTestId('result-overview-100')).toBeNull();
+  });
+
   it('never marks a vetoed result', async () => {
     const vetoed = makeResult({ votes: { up: 3, down: 0, vetoed: true } });
     await render(<SessionResultCard {...props} result={vetoed} leader everyoneLikes />);

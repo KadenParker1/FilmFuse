@@ -34,7 +34,8 @@ public final class MovieMapper {
                 movie.releaseYear(),
                 imageUrl(imageBaseUrl, POSTER_SIZE, movie.posterPath()),
                 movie.genreIds(),
-                movie.voteAverage());
+                movie.voteAverage(),
+                movie.overview() == null || movie.overview().isBlank() ? null : movie.overview());
     }
 
     /** Genre ids with no row in {@code genres} (TMDB added one) are left out rather than named "null". */

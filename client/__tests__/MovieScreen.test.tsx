@@ -92,6 +92,7 @@ describe('MovieScreen', () => {
       posterUrl: dune.posterUrl,
       genreIds: [878, 12],
       voteAverage: 7.8,
+      overview: dune.overview,
     });
   });
 

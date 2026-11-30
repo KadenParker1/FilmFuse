@@ -49,11 +49,12 @@ public abstract class AbstractGroupIntegrationTest extends AbstractSocialIntegra
         int id = ThreadLocalRandom.current().nextInt(1_000_000_000, Integer.MAX_VALUE);
         jdbc.update("""
                 insert into app.movies (id, title, release_year, runtime, genre_ids, popularity, vote_average, cached_at,
-                                        certification)
-                values (?, ?, 2001, 100, ?, ?, 7.0, ?, ?)
+                                        certification, overview)
+                values (?, ?, 2001, 100, ?, ?, 7.0, ?, ?, 'Plot of ' || ?)
                 """, ps -> {
             ps.setInt(1, id);
             ps.setString(2, "Movie " + id);
+            ps.setString(7, "Movie " + id);
             ps.setArray(3, ps.getConnection().createArrayOf("int4", new Object[] {genre}));
             ps.setDouble(4, popularity);
             ps.setTimestamp(5, Timestamp.from(Instant.now()));

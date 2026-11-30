@@ -82,6 +82,8 @@ export interface MovieSummaryDTO {
   posterUrl: string | null;
   genreIds: number[];
   voteAverage: number | null;
+  /** TMDB's plot summary; null when it has none. */
+  overview: string | null;
 }
 
 /** com.pm.filmfuse.movie.dto.MovieDetailDTO */

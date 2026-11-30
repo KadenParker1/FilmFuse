@@ -50,6 +50,7 @@ export function swipeCardLabel(result: SessionResultDTO, progress: string): stri
   const head = [result.movie.title, result.movie.releaseYear, certificationText(result.certification)]
     .filter((p) => p != null && p !== '')
     .join(', ');
+  const about = result.movie.overview?.trim() ? ` ${result.movie.overview.trim().replace(/\.$/, '')}.` : '';
   const why = result.explanation ? ` ${result.explanation.replace(/\.$/, '')}.` : '';
-  return `${head}.${why} ${progress}`;
+  return `${head}.${about}${why} ${progress}`;
 }

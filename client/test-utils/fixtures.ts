@@ -102,6 +102,7 @@ export const makeMovie = (overrides: Partial<MovieSummaryDTO> = {}): MovieSummar
   posterUrl: null,
   genreIds: [80],
   voteAverage: 8.3,
+  overview: null,
   ...overrides,
 });
 

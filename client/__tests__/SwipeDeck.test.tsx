@@ -114,6 +114,23 @@ describe('SwipeDeck', () => {
     expect(within(topCard()).getByText('Card 1 of 3')).toBeOnTheScreen();
   });
 
+  it('shows what the movie is about and reads it in the card label', async () => {
+    const plot = 'A cop and a career thief collide in Los Angeles.';
+    await renderDeck(makeSession({ results: [res(1, 1, { movie: makeMovie({ id: 1, title: 'Heat', overview: plot }) }), res(2, 2)] }));
+    expect(within(topCard()).getByTestId('swipe-overview-1')).toHaveTextContent(plot);
+    expect(topCard().props.accessibilityLabel).toContain('A cop and a career thief collide in Los Angeles.');
+    expect(screen.queryByTestId('swipe-overview-2', { includeHiddenElements: true })).toBeNull();
+  });
+
+  it('More expands the summary without casting a vote', async () => {
+    const plot = 'A thief who steals corporate secrets through dream-sharing technology is given the inverse task of planting an idea into the mind of a C.E.O.';
+    await renderDeck(makeSession({ results: [res(1, 1, { movie: makeMovie({ id: 1, title: 'Inception', overview: plot }) }), res(2, 2)] }));
+    await fireEvent.press(screen.getByTestId('swipe-overview-1-toggle'));
+    expect(screen.getByTestId('swipe-overview-1').props.numberOfLines).toBeUndefined();
+    expect(vote.mutate).not.toHaveBeenCalled();
+    expect(topCard()).toHaveProp('testID', 'swipe-card-1');
+  });
+
   it('Yes and Nope cast UP / DOWN for the top card and move to the next', async () => {
     await renderDeck();
     await press('Yes');

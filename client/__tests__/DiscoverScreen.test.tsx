@@ -36,6 +36,7 @@ const movie = (id: number, title: string, releaseYear: number | null = 2020): Mo
   posterUrl: `https://image.tmdb.org/t/p/w500/${id}.jpg`,
   genreIds: [],
   voteAverage: 7,
+  overview: null,
 });
 
 beforeEach(() => {

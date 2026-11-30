@@ -10,6 +10,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import type { SessionMemberDTO, SessionResultDTO } from '../../types/api';
+import { MovieOverview } from '../MovieOverview';
 import { Body, PosterCard } from '../ui';
 import { FuseMeter } from './FuseMeter';
 import { SWIPE_DISTANCE_RATIO, swipeCardLabel, swipeDecision, type SwipeVote } from './swipeDeckLogic';
@@ -84,7 +85,7 @@ function createSwipeResponder(x: Animated.Value, latest: LatestProps) {
 }
 
 /**
- * One movie in the swipe deck: a big poster, the Fuse meter and why it was picked. Drag right for
+ * One movie in the swipe deck: a big poster, what it's about, the Fuse meter and why it was picked. Drag right for
  * a thumbs-up, left for a thumbs-down (React Native's PanResponder + Animated, so it works the same
  * on web and native); a short drag springs back. Screen readers get the card as one element with
  * Thumbs up / Thumbs down / Veto / Details actions.
@@ -205,6 +206,13 @@ export function SwipeCard({ result, members, progress, interactive, reduceMotion
           </>
         ) : null}
       </View>
+      <MovieOverview
+        testID={`swipe-overview-${movie.id}`}
+        text={movie.overview}
+        title={movie.title}
+        lines={3}
+        interactive={interactive}
+      />
       <FuseMeter members={members} scores={result.memberScores} />
       {result.explanation ? (
         <Body muted className="text-sm">

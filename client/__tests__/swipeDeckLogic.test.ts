@@ -104,6 +104,11 @@ describe('labels', () => {
     );
   });
 
+  it('swipeCardLabel reads the summary between the title and why', () => {
+    const r = res(1, 1, { movie: makeMovie({ id: 1, title: 'Up', releaseYear: 2009, overview: 'A balloon flight.' }), certification: 'PG', explanation: 'Loved by all' });
+    expect(swipeCardLabel(r, 'Card 1 of 1')).toBe('Up, 2009, PG. A balloon flight. Loved by all. Card 1 of 1');
+  });
+
   it('swipeCardLabel skips a missing year and explanation and does not double the full stop', () => {
     const r = res(1, 1, { movie: makeMovie({ id: 1, title: 'Up', releaseYear: null }), certification: null, explanation: '' });
     expect(swipeCardLabel(r, 'Card 2 of 2')).toBe('Up, Not rated. Card 2 of 2');

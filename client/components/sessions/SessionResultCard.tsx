@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../../theme/useTheme';
 import type { SessionMemberDTO, SessionResultDTO, Vote } from '../../types/api';
+import { MovieOverview } from '../MovieOverview';
 import { Body, PosterCard } from '../ui';
 import { FuseMeter } from './FuseMeter';
 
@@ -120,6 +121,9 @@ export function SessionResultCard({
             Vetoed
           </Text>
         ) : null}
+        {vetoed ? null : (
+          <MovieOverview testID={`result-overview-${movie.id}`} text={movie.overview} title={movie.title} lines={2} />
+        )}
         <FuseMeter members={members} scores={result.memberScores} />
         <Body muted className="text-sm">
           {result.explanation}

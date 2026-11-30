@@ -70,5 +70,6 @@ export function toMovieSummary(movie: MovieDetailDTO): MovieSummaryDTO {
     posterUrl: movie.posterUrl,
     genreIds: movie.genres.map((g) => g.id),
     voteAverage: movie.voteAverage,
+    overview: movie.overview,
   };
 }

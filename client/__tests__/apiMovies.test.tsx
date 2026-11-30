@@ -16,6 +16,7 @@ const movie = (id: number, title = `Movie ${id}`): MovieSummaryDTO => ({
   posterUrl: null,
   genreIds: [18],
   voteAverage: 7.1,
+  overview: null,
 });
 const page = (items: MovieSummaryDTO[], nextCursor: string | null): PageDTO<MovieSummaryDTO> => ({ items, nextCursor });
 

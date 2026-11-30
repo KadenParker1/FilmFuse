@@ -31,7 +31,7 @@ class MovieMapperTest {
         MovieSummaryDTO dto = MovieMapper.toSummaryDTO(movie, IMAGES);
 
         assertThat(dto).isEqualTo(new MovieSummaryDTO(603, "The Matrix", 1999,
-                "https://image.tmdb.org/t/p/w500/p.jpg", List.of(28, 878), 8.2));
+                "https://image.tmdb.org/t/p/w500/p.jpg", List.of(28, 878), 8.2, "Neo."));
     }
 
     @Test
@@ -44,6 +44,14 @@ class MovieMapperTest {
         assertThat(dto.releaseYear()).isNull();
         assertThat(dto.genreIds()).isEmpty();
         assertThat(dto.voteAverage()).isNull();
+        assertThat(dto.overview()).isNull();
+    }
+
+    @Test
+    void summaryTreatsABlankOverviewAsMissing() {
+        CatalogMovie movie = new CatalogMovie(3, "Blank", 2001, 90, null, null, "  ", List.of(), null, null);
+
+        assertThat(MovieMapper.toSummaryDTO(movie, IMAGES).overview()).isNull();
     }
 
     @Test

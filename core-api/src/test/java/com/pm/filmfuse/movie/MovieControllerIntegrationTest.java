@@ -61,6 +61,7 @@ class MovieControllerIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.items[0].posterUrl").value("https://image.tmdb.org/t/p/w500/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"))
                 .andExpect(jsonPath("$.items[0].genreIds", hasSize(2)))
                 .andExpect(jsonPath("$.items[0].voteAverage").value(8.2))
+                .andExpect(jsonPath("$.items[0].overview").isString())
                 .andExpect(jsonPath("$.nextCursor").value(nullValue()))
                 // Summary shape only: no detail fields leak into lists.
                 .andExpect(jsonPath("$.items[0].runtime").doesNotExist())

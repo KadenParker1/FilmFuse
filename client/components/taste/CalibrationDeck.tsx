@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCalibrationBatch, useSubmitCalibration } from '../../api/onboarding';
 import { useTheme } from '../../theme/useTheme';
 import type { CalibrationRatingDTO } from '../../types/api';
+import { MovieOverview } from '../MovieOverview';
 import { Body, Button, Card, ErrorState, Slider1to10, errorMessage } from '../ui';
 
 const START_SCORE = 5;
@@ -173,6 +174,14 @@ export function CalibrationDeck({
           </Text>
           {current.releaseYear ? <Body muted>{current.releaseYear}</Body> : null}
         </View>
+        <MovieOverview
+          key={current.id}
+          testID="calibration-overview"
+          text={current.overview}
+          title={current.title}
+          lines={3}
+          className="w-full"
+        />
         <Slider1to10
           className="w-full"
           value={score}

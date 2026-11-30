@@ -49,6 +49,14 @@ describe('ForYouSection', () => {
     expect(screen.getByTestId('rec-explanation-200')).toHaveTextContent('Feel-good pick');
   });
 
+  it("shows what each pick is about when there's a summary", async () => {
+    const withPlot = makeRecommendation({ ...heat, movie: makeMovie({ id: 100, title: 'Heat', overview: 'A cop and a career thief collide in Los Angeles.' }) });
+    mockRecs.mockReturnValue(infiniteResult({ items: [withPlot, up] }));
+    await render(<UndoToastProvider><ForYouSection /></UndoToastProvider>);
+    expect(screen.getByTestId('rec-overview-100')).toHaveTextContent('A cop and a career thief collide in Los Angeles.');
+    expect(screen.queryByTestId('rec-overview-200')).toBeNull();
+  });
+
   it('opens the movie, the quick-rate sheet ("Seen it") and dismisses', async () => {
     await render(<UndoToastProvider><ForYouSection /></UndoToastProvider>);
     await fireEvent.press(screen.getByRole('button', { name: 'Heat' }));

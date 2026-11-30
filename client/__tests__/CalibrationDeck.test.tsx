@@ -56,6 +56,16 @@ describe('CalibrationDeck', () => {
     expect(screen.queryByRole('button', { name: 'Skip for now' })).toBeNull();
   });
 
+  it("shows each card's summary so people can tell whether they've seen it", async () => {
+    const first = makeMovie({ id: 1, title: 'Movie 1', releaseYear: 1990, overview: 'A boy and his robot.' });
+    await renderDeck(batches([first, ...batchOf(2, 9)]));
+    await card(1);
+    expect(screen.getByTestId('calibration-overview')).toHaveTextContent('A boy and his robot.');
+    await unseen();
+    await card(2);
+    expect(screen.queryByTestId('calibration-overview')).toBeNull();
+  });
+
   it('records a score or "Haven’t seen", resetting the slider for the next card', async () => {
     const { api } = await renderDeck([...batches(batchOf(1, 2), []), batchOk]);
     await card(1);

@@ -1,5 +1,6 @@
 import { Text, View } from 'react-native';
 import type { RecommendationDTO } from '../../types/api';
+import { MovieOverview } from '../MovieOverview';
 import { Button, PosterCard } from '../ui';
 
 type Props = {
@@ -9,7 +10,7 @@ type Props = {
   onDismiss: () => void;
 };
 
-/** One "For you" pick: poster, rating badge, why it was picked, and Seen it / Not interested. */
+/** One "For you" pick: poster, rating badge, what it's about, why it was picked, and Seen it / Not interested. */
 export function RecommendationCard({ rec, onOpen, onSeen, onDismiss }: Props) {
   const { movie } = rec;
   return (
@@ -22,6 +23,7 @@ export function RecommendationCard({ rec, onOpen, onSeen, onDismiss }: Props) {
         certification={rec.certification}
         onPress={onOpen}
       />
+      <MovieOverview testID={`rec-overview-${movie.id}`} text={movie.overview} title={movie.title} lines={4} />
       <Text testID={`rec-explanation-${movie.id}`} className="font-body text-xs text-muted" numberOfLines={3}>
         {rec.explanation}
       </Text>

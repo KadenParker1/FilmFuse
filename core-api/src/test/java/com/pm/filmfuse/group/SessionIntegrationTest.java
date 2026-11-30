@@ -57,6 +57,7 @@ class SessionIntegrationTest extends AbstractGroupIntegrationTest {
                 .andExpect(jsonPath("$.results", hasSize(3)))
                 .andExpect(jsonPath("$.results[0].rank").value(1))
                 .andExpect(jsonPath("$.results[0].movie.title").value("Movie " + high))
+                .andExpect(jsonPath("$.results[0].movie.overview").value("Plot of Movie " + high))
                 .andExpect(jsonPath("$.results[0].certification").value("R"))
                 .andExpect(jsonPath("$.results[1].certification").value("PG_13"))
                 .andExpect(jsonPath("$.results[0].groupScore").value(FallbackRanker.NEUTRAL_SCORE))
