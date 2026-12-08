@@ -207,6 +207,26 @@ before the fix.
 - The Supabase schemas exposed through the Data API, the bucket and Realtime policies.
 - `ml_reader` write access and the key comparison.
 
+## Review 2026-12-01
+
+A second pass over code written since Phase 6 (admin portal, live sessions, deep links, catalog jobs,
+mobile web), plus secrets, dependencies and the Supabase config.
+
+| # | Severity | Finding | Where | Status |
+|---|---|---|---|---|
+| 25 | Low | New advisory GHSA-ghv9-86vm-4v8m (critical upstream): `cross-spawn@7.0.6` command injection, Windows only. Reached only through build, CLI and test tooling, never the bundle. The CI audit gate would have failed on the next push. | `client/package-lock.json` | Accepted until 2026-12-12 (`client/SECURITY-AUDIT.md`): the fix, 7.1.x, was days old. Then `npm update cross-spawn` and drop the gate entry. |
+| 26 | Low | Supabase Auth accepted 6-character passwords while the client asks for 8, so a direct Auth API call could set a shorter one. | `supabase/config.toml` | **Fixed** locally (`minimum_password_length = 8`; takes effect after `supabase stop && supabase start`). Set the same in the hosted project, and turn on email confirmations and secure password change there. |
+| 27 | Info | `starlette@0.46.2` (pinned by FastAPI 0.115) has later advisories: multipart / form / Range-header DoS, Host-header path poisoning, StaticFiles UNC paths, `HTTPEndpoint` method dispatch. | `python-ml-service/requirements.txt` | Not reachable: JSON bodies only, no forms, file or static responses, or `HTTPEndpoint`; the key check is a router dependency, not a path match. Private network plus `X-Internal-Key`. Open: upgrade FastAPI to a release that allows starlette 1.3.1+. |
+| 28 | Info | The local `application-local.properties` (DB password, service-role key) was world-readable on the dev machine. | local file, gitignored | **Fixed** on this machine (`chmod 600`, like `core-api/.env`). |
+
+**Checked with nothing found:** secrets in tracked files and in all of git history (including the
+owner's TMDB token and the local `ml_reader` password); Docker images (non-root, no `.env` in the
+build context); access checks on every endpoint that takes an id (all pass the caller; sessions and
+groups 404 non-members); SQL built from strings (only constants and enum columns are interpolated);
+admin role (database row only, column read-only in JPA); profile PATCH fields; client deep links
+and pending links (strict allow-list, UUID-only sessions and groups); inline scripts in
+`+html.tsx` (constants only); secrets travel in headers, never URLs or logs; plain-text emails.
+
 ## Tests
 
 - **core-api**:

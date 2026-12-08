@@ -5,6 +5,7 @@
 const ACCEPTED = new Map([
   ['GHSA-vfj7-8cjw-p6xm', 'braces via @expo/cli/Metro - build-time only, no fixed release'],
   ['GHSA-mrhx-c7xc-m3w5', 'zod 3 via @expo/cli - dev CLI only, fix is zod 4 which @expo/cli 58 does not allow'],
+  ['GHSA-ghv9-86vm-4v8m', 'cross-spawn 7.0.6 - Windows-only, build/test tooling; fix 7.1.x is days old, adopt after 2026-12-12'],
 ]);
 
 let input = '';
