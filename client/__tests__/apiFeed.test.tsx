@@ -14,7 +14,7 @@ import {
   useUserRatings,
 } from '../api/feed';
 import { flattenPages } from '../api/movies';
-import { useDeleteRating, useUpsertRating } from '../api/ratings';
+import { commitRatingRemoval, hideRatingForRemoval, resetPendingRemovalsForTests, useUpsertRating } from '../api/ratings';
 import { queryKeys } from '../lib/queryKeys';
 import { makeFeedItem, makeMovie, makeProfile, makeRating } from '../test-utils/fixtures';
 import { createTestQueryClient, jsonResponse, renderHookWithClient } from '../test-utils/render';
@@ -292,13 +292,14 @@ describe('feed invalidation after a rating changes', () => {
     expect(invalidated(client, keys.otherMovie)).toBe(false);
   });
 
-  it('a quick-rate delete invalidates them', async () => {
+  it('removing a rating invalidates them once the DELETE is sent', async () => {
     const { client, keys } = cached();
     fetchMock.mockResolvedValue(jsonResponse(204, null));
-    const { result } = await renderHookWithClient(() => useDeleteRating(), client);
+    hideRatingForRemoval(client, makeRating({ movie: makeMovie({ id: 100 }) }));
     await act(async () => {
-      await result.current.mutateAsync(100);
+      await commitRatingRemoval(client, 100);
     });
+    resetPendingRemovalsForTests();
     expect(invalidated(client, keys.friends)).toBe(true);
     expect(invalidated(client, keys.movieFriends)).toBe(true);
     expect(invalidated(client, keys.mine)).toBe(true);

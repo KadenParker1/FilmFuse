@@ -67,7 +67,6 @@ MOVIELENS_TO_TMDB_GENRE: dict[str, int] = {
 }
 assert set(MOVIELENS_TO_TMDB_GENRE.values()) <= set(GENRE_IDS)
 
-EXPECTED_FILES = ("ratings.csv", "movies.csv", "links.csv", "tags.csv")
 DEFAULT_DATA_DIR = Path(__file__).resolve().parent / "data" / "ml-latest-small"
 
 _YEAR_RE = re.compile(r"\((\d{4})\)\s*$")

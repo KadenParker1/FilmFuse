@@ -156,12 +156,27 @@
                     </annotationProcessorPaths>
                 </configuration>
             </plugin>
+            <!-- Sets ${org.mockito:mockito-core:jar} (the jar's path) for the surefire argLine below. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>properties</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <!-- Same order on macOS and Linux CI: the Testcontainers DB is shared across classes. -->
                     <runOrder>alphabetical</runOrder>
+                    <!-- Mockito as a startup agent: JDK 21+ warns about agents attached at runtime and a
+                         later JDK will refuse them (Mockito's documented Maven setup). -->
+                    <argLine>-javaagent:${org.mockito:mockito-core:jar}</argLine>
                 </configuration>
             </plugin>
         </plugins>

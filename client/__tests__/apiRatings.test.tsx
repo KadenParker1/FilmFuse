@@ -12,7 +12,6 @@ import {
   isRatingRemovalPending,
   resetPendingRemovalsForTests,
   undoRatingRemoval,
-  useDeleteRating,
   useMyRating,
   useMyRatings,
   useUpsertRating,
@@ -153,14 +152,16 @@ describe('useUpsertRating', () => {
   });
 });
 
-describe('useDeleteRating', () => {
+describe('removing a rating', () => {
+  afterEach(() => resetPendingRemovalsForTests());
+
   it('DELETEs, clears the cached rating, drops it from the list and marks taste rebuilding', async () => {
     const client = seeded();
     client.setQueryData(queryKeys.myRating(100), heat);
     fetchMock.mockResolvedValue(jsonResponse(204, null));
-    const { result } = await renderHookWithClient(() => useDeleteRating(), client);
+    hideRatingForRemoval(client, heat);
     await act(async () => {
-      await result.current.mutateAsync(100);
+      await commitRatingRemoval(client, 100);
     });
     expect(call().url).toBe(`${BASE}/ratings/100`);
     expect(call().init.method).toBe('DELETE');

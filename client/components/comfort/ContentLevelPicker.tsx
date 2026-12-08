@@ -1,5 +1,5 @@
 import { Text, View } from 'react-native';
-import type { Certification, ContentDimension, ContentLevel } from '../../types/api';
+import type { Certification, ContentDimension, ContentLevel, ContentLimits } from '../../types/api';
 import { Body, ChoiceGroup } from '../ui';
 import {
   DIMENSION_LABELS,
@@ -49,8 +49,8 @@ export function ContentLevelPicker({ dimension, value, onChange, disabled }: Pro
 }
 
 type EditorProps = {
-  value: Partial<Record<ContentDimension, ContentLevel>>;
-  onChange: (value: Partial<Record<ContentDimension, ContentLevel>>) => void;
+  value: ContentLimits;
+  onChange: (value: ContentLimits) => void;
   /** The chosen maximum rating: below R the "Sex & nudity" row is hidden. */
   maxCertification: Certification | null;
   disabled?: boolean;

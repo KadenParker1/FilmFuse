@@ -93,21 +93,6 @@ export function useUpsertRating() {
   });
 }
 
-/** Removes the caller's rating of one movie (idempotent). */
-export function useDeleteRating() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (movieId: number) => apiClient.del<void>(`/ratings/${movieId}`),
-    onSuccess: (_void, movieId) => {
-      qc.setQueryData(queryKeys.myRating(movieId), null);
-      qc.setQueryData<InfinitePages<RatingDTO>>(queryKeys.myRatings, (data) =>
-        filterInfinite(data, (r) => r.movie.id !== movieId),
-      );
-      afterTasteSignal(qc, movieId);
-    },
-  });
-}
-
 // ---- deferred removal ("Remove rating" with Undo) ------------------------------------------------
 //
 // DELETE /ratings/{movieId} is final (likes and comments go with the row), so "Remove rating" only

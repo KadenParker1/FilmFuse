@@ -103,12 +103,6 @@ public class GroupRepository {
                 """.formatted(MEMBER_COLUMNS), new MapSqlParameterSource("group", groupId), (rs, i) -> member(rs));
     }
 
-    public int countMembers(UUID groupId) {
-        Integer count = jdbc.queryForObject("select count(*) from app.group_members where group_id = :group",
-                new MapSqlParameterSource("group", groupId), Integer.class);
-        return count == null ? 0 : count;
-    }
-
     /**
      * {@code userId}'s groups with their membership, ACTIVE member count and newest session. ACTIVE
      * memberships first by newest session (groups without one last, newest group first), then

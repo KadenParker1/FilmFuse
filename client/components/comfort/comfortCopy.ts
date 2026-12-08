@@ -1,4 +1,4 @@
-import type { Certification, ComfortSettingsDTO, ContentDimension, ContentLevel } from '../../types/api';
+import type { Certification, ComfortSettingsDTO, ContentDimension, ContentLevel, ContentLimits } from '../../types/api';
 
 /** Least → most mature, matching the server's ordering. */
 export const CERTIFICATIONS: Certification[] = ['G', 'PG', 'PG_13', 'R', 'NC_17'];
@@ -74,8 +74,8 @@ export function clampLevel(dim: ContentDimension, level: ContentLevel): ContentL
  * values pass through untouched for validateComfort to report.
  */
 export function normalizeLimits(
-  limits: Partial<Record<ContentDimension, ContentLevel>>,
-): Partial<Record<ContentDimension, ContentLevel>> {
+  limits: ContentLimits,
+): ContentLimits {
   const next = { ...limits };
   for (const dim of CONTENT_DIMENSIONS) {
     const level = next[dim];
@@ -133,7 +133,7 @@ export function levelExample(dim: ContentDimension, level: ContentLevel): string
 }
 
 /** A missing dimension means no limit. */
-export const levelFor = (limits: Partial<Record<ContentDimension, ContentLevel>>, dim: ContentDimension): ContentLevel =>
+export const levelFor = (limits: ContentLimits, dim: ContentDimension): ContentLevel =>
   limits[dim] ?? 'STRONG';
 
 /**
@@ -141,10 +141,10 @@ export const levelFor = (limits: Partial<Record<ContentDimension, ContentLevel>>
  * payload only ever lists real limits.
  */
 export function withLevel(
-  limits: Partial<Record<ContentDimension, ContentLevel>>,
+  limits: ContentLimits,
   dim: ContentDimension,
   level: ContentLevel,
-): Partial<Record<ContentDimension, ContentLevel>> {
+): ContentLimits {
   const next = { ...limits };
   if (level === 'STRONG') delete next[dim];
   else next[dim] = level;
@@ -153,8 +153,8 @@ export function withLevel(
 
 /** True when two limit maps mean the same thing (missing ≡ STRONG). */
 export function sameLimits(
-  a: Partial<Record<ContentDimension, ContentLevel>>,
-  b: Partial<Record<ContentDimension, ContentLevel>>,
+  a: ContentLimits,
+  b: ContentLimits,
 ): boolean {
   return CONTENT_DIMENSIONS.every((d) => levelFor(a, d) === levelFor(b, d));
 }
@@ -178,8 +178,8 @@ export function visibleDimensions(cert: Certification | null): ContentDimension[
  */
 export function limitsForCertification(
   cert: Certification | null,
-  limits: Partial<Record<ContentDimension, ContentLevel>>,
-): Partial<Record<ContentDimension, ContentLevel>> {
+  limits: ContentLimits,
+): ContentLimits {
   if (showsSexualRow(cert) || limits.SEXUAL === undefined) return limits;
   const next = { ...limits };
   delete next.SEXUAL;

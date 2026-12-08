@@ -227,7 +227,7 @@ export type ContentLimits = Partial<Record<ContentDimension, ContentLevel>>;
 /** com.pm.filmfuse.user.dto.ComfortSettingsDTO — GET/PUT /me/settings/comfort. `maxCertification` null = no limit. */
 export interface ComfortSettingsDTO {
   maxCertification: Certification | null;
-  contentLimits: Partial<Record<ContentDimension, ContentLevel>>;
+  contentLimits: ContentLimits;
   allowUnrated: boolean;
 }
 
@@ -237,7 +237,7 @@ export interface ComfortSettingsDTO {
  */
 export interface EffectiveFilterDTO {
   maxCertification: Certification | null;
-  contentLimits: Partial<Record<ContentDimension, ContentLevel>>;
+  contentLimits: ContentLimits;
   allowUnrated: boolean;
   label: string;
 }
@@ -245,7 +245,7 @@ export interface EffectiveFilterDTO {
 /** com.pm.filmfuse.group.dto.ComfortCapDTO — an owner-set ceiling for the whole group. */
 export interface ComfortCapDTO {
   maxCertification: Certification | null;
-  contentLimits: Partial<Record<ContentDimension, ContentLevel>>;
+  contentLimits: ContentLimits;
 }
 
 /** com.pm.filmfuse.group.dto.GroupMemberDTO — `joinedAt` is null while INVITED. */
