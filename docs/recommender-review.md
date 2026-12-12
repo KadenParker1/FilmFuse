@@ -1,6 +1,6 @@
 # FilmFuse recommender: what was built, how it works, and the experiments behind it
 
-Review document for the owner, written 2026-11-22. The model is **hybrid-v7**, pushed as `7be25dd` on `session-swipe-deck`.
+Review document for the owner, written 2026-11-22. The model is **hybrid-v8** (2026-12-10; v7 was `7be25dd`) on `session-swipe-deck`. What changed in v8 is in [Update: hybrid-v8](#update-hybrid-v8-2026-12-10) at the end.
 
 Deeper detail:
 - `docs/content-v1-report.md`: the version-by-version history.
@@ -143,7 +143,8 @@ Each ratio is clipped to 0.67–1.5 so one tiny metric can't dominate. 1.000 = b
 | hybrid-v4 | "Fill" unset genres with the user's own average | New users +26% |
 | hybrid-v5 | No friend signal on merged profile for 6+; soft least misery | Persona groups +7%, big groups +29% |
 | hybrid-v6 | iALS matrix factorisation as a bonus (weight 1.0) | +5.5%, +9.5% on 2nd sample; ml-32m: removing it scores 0.909–0.912 on all 3 samples |
-| **hybrid-v7** | **iALS weight 3.0; candidate pool 10,000** | Weight 3: +4.4% / +4.8% (full, 2 samples). With the 10k pool: 1.046 / 1.038 |
+| hybrid-v7 | iALS weight 3.0; candidate pool 10,000 | Weight 3: +4.4% / +4.8% (full, 2 samples). With the 10k pool: 1.046 / 1.038 |
+| **hybrid-v8** | **Obscurity penalty off, popularity weight 8 → 1; "For you" temperature 0.3** | NDCG / hit rate tie (full, 2 samples); coverage +24%; distinct films served to local accounts 804 → 1,475. New-user NDCG −7% / −15% (see below) |
 
 ### iALS tuning (ml-32m, 2026-11-21)
 
@@ -242,3 +243,68 @@ The owner chose 10k for variety. Calibration keeps a 1k fallback pool.
   - Calibrated "For you" lists, as a product choice.
   - Regenerate persona ratings with a realistic popularity skew.
 - **Tech debt:** `MF_FACTORS`, `MF_REG`, `MF_ALPHA`, `BLEND_K` and `IMPLICIT_WEIGHT` are fixed at import, so experiment overrides can't reach them (factory files work around it). Reading them at call time would fix it.
+
+---
+
+## Update: hybrid-v8 (2026-12-10)
+
+**Owner's report:** recommendations felt like "just good movies", not personal (Toy Story a lot), and
+asked whether we could raise the temperature.
+
+**Diagnosis** (319 local accounts, 10k pool, top 20 each, `score()` broken into parts):
+- The quality/popularity prior varied ~8.5 points across the pool; taste varied ~1.3. The prior
+  decided the order.
+- Cause: the obscurity penalty hits films outside the top 0.5% of *catalog-wide* TMDB popularity.
+  Almost the whole 10k pool lies outside that (its median is around the 90th percentile), so up to
+  30 points of penalty, driven by TMDB's *current trending* score, applied to nearly every
+  candidate. It was tuned on the whole MovieLens catalogue, before the production-like pool existed.
+- Result: 804 distinct films over 6,380 slots; *12 Angry Men* for 120 of 319 users; a user with
+  320 ratings who loves westerns got *The Godfather* and *The Matrix* instead of *For a Few Dollars
+  More* and *Stagecoach*. Ranking was fully deterministic (no temperature).
+
+**Changes:**
+1. `catalog.py`: `OBSCURITY_PENALTY` 30 → 0, `POPULARITY_WEIGHT` 8 → 1. The quality part (Bayesian
+   vote average) is unchanged.
+2. `content_recommender.py`: `FOR_YOU_TEMPERATURE` 0.3. Gumbel noise on the scores used to pick
+   "For you" (returned scores are un-noised; rejected films get no noise; group lists are never
+   sampled). core-api caches each list for 30 minutes, so about half the top 20 changes per visit.
+   The constructor default is 0, so tests and the harness stay deterministic.
+
+**Results, ml-32m full runs, 10k pool:**
+
+| | s1 v7 | s1 v8 | s2 v7 | s2 v8 |
+|---|---|---|---|---|
+| NDCG@10 | 0.1270 | 0.1274 | 0.1339 | 0.1338 |
+| Hit rate@10 | 50.9% | 51.3% | 53.0% | 52.9% |
+| Coverage | 0.0100 | 0.0124 | 0.0096 | 0.0119 |
+| New-user NDCG (5 ratings) | 0.0297 | 0.0276 | 0.0281 | 0.0240 |
+| "Similar to" | 0.0972 | 0.0952 | 0.1014 | 0.0989 |
+
+Local accounts: distinct films 804 → 1,475; picks from the 100 most popular 24% → 13%; Toy Story
+24 → 16 users.
+
+**Temperature** (local accounts, two draws per user, top 20):
+
+| T | Shared between visits | Mean predicted score vs best list |
+|---|---|---|
+| 0.25 | 61% | −0.19 |
+| **0.3 (served)** | 53% | −0.29 |
+| 0.5 | 27% | −0.95 |
+| 1.0 | 4% | −2.56 |
+
+Its MovieLens cost wasn't measured: the runs were stopped when four ml-32m runs at once filled the
+16 GB machine's memory. `eval/experiments/temperature.py` has the factories to run it.
+
+**Tried and not shipped:** a stronger cold-start prior (`PRIOR_COLD_WEIGHT` 4 and 8, s2) recovered
+MovieLens new-user NDCG (−3% and +12% vs v7). But onboarding-only users' stated genres then lost to
+the prior: the fixture horror fan's top 3 turned mostly non-horror even at 2.5. Variety also fell
+(1,351 and 1,140 distinct films). MovieLens "new users" have 5 ratings and no stated genres;
+FilmFuse's state their genres and favourites, which should win. Kept at 2.
+
+**Open:**
+- A cold-start prior that knows stated preferences from ratings, to win back the MovieLens new-user
+  loss without overriding onboarding answers.
+- Impression logging, still the only way to measure variety against real use.
+- The persona metric: shipped v8 is up slightly (NDCG 0.0297 → 0.0310, hit 15.3% → 16.4%); cold
+  weight 4 cut it 14%. Persona ratings ignore popularity, so it is a weak referee here.
+

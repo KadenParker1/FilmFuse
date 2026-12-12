@@ -82,15 +82,32 @@ def _movie(i: int, popularity: float, avg: float, votes: int) -> MovieFeatures:
     return MovieFeatures(i, str(i), 2000, (18,), frozenset(), popularity, avg, votes)
 
 
-def test_prior_rewards_quality_and_popularity_and_punishes_obscurity() -> None:
-    tail = [_movie(100 + i, 1.0, 6.0, 5) for i in range(400)]  # more popular than the gem
+def test_prior_rewards_quality_and_popularity() -> None:
+    tail = [_movie(100 + i, 1.0, 6.0, 5) for i in range(400)]
     hit = _movie(1, 900.0, 8.5, 30000)
     meh = _movie(2, 800.0, 5.0, 30000)
     obscure_gem = _movie(3, 0.2, 9.5, 3)
     InMemoryCatalog([hit, meh, obscure_gem, *tail])
-    assert hit.prior > meh.prior > obscure_gem.prior
-    # Few votes: a 9.5 average barely moves the shrunk average.
-    assert obscure_gem.prior < -cat.OBSCURITY_PENALTY / 2
+    assert hit.prior > meh.prior
+    assert hit.prior > obscure_gem.prior  # few votes: a 9.5 average barely moves the shrunk one
+
+
+def test_popularity_alone_moves_the_prior_by_at_most_its_weight() -> None:
+    # hybrid-v8 guard: with equal quality, the most and least popular film differ by at most
+    # POPULARITY_WEIGHT points (it once differed by ~30 and drowned out taste).
+    films = [_movie(i, float(i), 7.0, 5000) for i in range(1, 501)]
+    InMemoryCatalog(films)
+    spread = max(m.prior for m in films) - min(m.prior for m in films)
+    assert 0 < spread <= cat.POPULARITY_WEIGHT
+    assert cat.POPULARITY_WEIGHT <= 2.0 and cat.OBSCURITY_PENALTY == 0.0
+
+
+def test_obscurity_penalty_when_switched_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cat, "OBSCURITY_PENALTY", 30.0)
+    tail = [_movie(100 + i, 1.0, 6.0, 5) for i in range(400)]
+    obscure_gem = _movie(3, 0.2, 9.5, 3)
+    InMemoryCatalog([obscure_gem, *tail])
+    assert obscure_gem.prior < -15.0
 
 
 def test_prior_handles_missing_stats() -> None:

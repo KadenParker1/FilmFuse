@@ -433,3 +433,59 @@ def test_fill_lifts_untouched_genres_once_the_user_has_ratings() -> None:
     family = next(i for i, m in enumerate(fixture_movies()) if m.movie_id == 12)  # Finding Nemo
     assert with_ratings.affinity[family] > without.affinity[family]
     assert with_ratings.user[GENRE_INDEX[FAMILY]] == 5.0  # explanations see the real profile
+
+
+# ---- temperature (hybrid-v8) -------------------------------------------------------------
+
+
+def _hot(seed: int, tastes: InMemoryTasteStore | None = None, t: float = 0.5) -> ContentRecommender:
+    rec = fixture_recommender(tastes)
+    rec.temperature = t
+    rec.rng = np.random.default_rng(seed)
+    return rec
+
+
+def test_temperature_is_off_by_default_and_served_on() -> None:
+    from app.services import content_recommender as cr
+
+    rec = fixture_recommender()
+    assert rec.temperature == 0.0
+    assert cr.FOR_YOU_TEMPERATURE > 0
+    first = ids(rec.recommend_for_user(user_req(NEUTRAL, k=10)))
+    assert all(ids(rec.recommend_for_user(user_req(NEUTRAL, k=10))) == first for _ in range(5))
+
+
+def test_temperature_varies_the_list_between_requests() -> None:
+    lists = {tuple(ids(_hot(s).recommend_for_user(user_req(NEUTRAL, k=10)))) for s in range(20)}
+    assert len(lists) > 1
+
+
+def test_temperature_keeps_to_taste() -> None:
+    for s in range(30):
+        top = ids(_hot(s).recommend_for_user(user_req(HORROR_FAN, k=3)))
+        assert not set(top) & FAMILY_IDS
+        assert set(top) & HORROR_IDS
+
+
+def test_temperature_does_not_change_returned_scores() -> None:
+    plain = {
+        r.movie_id: r.score
+        for r in fixture_recommender().recommend_for_user(user_req(NEUTRAL, k=27)).results
+    }
+    for s in range(5):
+        for r in _hot(s, t=3.0).recommend_for_user(user_req(NEUTRAL, k=27)).results:
+            assert r.score == plain[r.movie_id]
+
+
+def test_temperature_never_lifts_rejected_movies() -> None:
+    store = InMemoryTasteStore({USER_A: UserTaste(disliked={694}, dismissed={138843})})
+    for s in range(30):
+        top = ids(_hot(s, store).recommend_for_user(user_req(HORROR_FAN, k=3)))
+        assert 694 not in top and 138843 not in top
+
+
+def test_group_lists_are_never_sampled() -> None:
+    plain = fixture_recommender().recommend_for_group(group_req(Strategy.MEAN))
+    for s in range(5):
+        hot = _hot(s, t=3.0).recommend_for_group(group_req(Strategy.MEAN))
+        assert [r.movie_id for r in hot.results] == [r.movie_id for r in plain.results]

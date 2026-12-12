@@ -1,4 +1,4 @@
-"""Collaborative filtering for hybrid-v7: learn from which movies people rate alike.
+"""Collaborative filtering for hybrid-v8: learn from which movies people rate alike.
 
 Served: `BlendKNN` = explicit item-kNN ("sum" mode) + implicit (who-watched-what) item-kNN + iALS
 matrix factorisation (MF_WEIGHT 3.0). The pieces below share one interface,

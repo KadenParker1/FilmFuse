@@ -1,4 +1,4 @@
-"""hybrid-v7: FilmFuse's recommender (overview and experiment history: docs/recommender-review.md).
+"""hybrid-v8: FilmFuse's recommender (overview and experiment history: docs/recommender-review.md).
 
 Built by Claude at the owner's request (2026-11-18). Content scoring (genres + moods) is blended
 with collaborative filtering (`collaborative.py`: explicit + implicit item-kNN plus iALS matrix
@@ -23,7 +23,8 @@ How it works
        similarity = +SIM_LOVED * closest match to a movie they loved
                     -SIM_DISLIKED * closest match to one they disliked
                     (Jaccard over genres + TMDB keywords)
-       prior      = quality (Bayesian vote average) + popularity, centred on the candidates'
+       prior      = quality (Bayesian vote average) + a light popularity slope (catalog.py;
+                    the obscurity penalty is off since hybrid-v8), centred on the candidates'
                     median, weighted more for users we know little about (cold start)
        collab     = BlendKNN: explicit kNN + IMPLICIT_WEIGHT*log1p(implicit kNN evidence)
                     + MF_WEIGHT * z-scored iALS preference (MF_WEIGHT 3.0 since hybrid-v7)
@@ -32,7 +33,9 @@ How it works
                     beta = BETA_MAX * support / (support + KAPPA) (0 with no co-rating evidence)
        predicted  = taste + alpha*prior (clamped to 1-10 only when returned)
    Movies the user disliked or dismissed score 1.
-4. "For you": top predicted scores with a light genre-diversity re-rank (MMR).
+4. "For you": top predicted scores with a light genre-diversity re-rank (MMR). Served with a
+   temperature (FOR_YOU_TEMPERATURE): Gumbel noise on the scores used for picking, so repeat
+   visits see a fresh mix of strong matches. Returned scores and group lists are never noised.
 5. Groups: per-member predicted scores plus a merged-profile pseudo-member (the group's pooled
    ratings, `group_profile.py`), then `group_strategies.aggregate`.
 6. Explanations name the largest actual contribution to the score, so they are faithful.
@@ -106,7 +109,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 log = logging.getLogger(__name__)
 
-MODEL_VERSION = "hybrid-v7"
+MODEL_VERSION = "hybrid-v8"
 
 # ---- user vector ---------------------------------------------------------------------------
 STATED_STRENGTH = 3.0  # pseudo-observations behind a stated preference
@@ -127,6 +130,9 @@ SIM_DISLIKED = 2.0
 NO_KEYWORD_SIM_FACTOR = 0.4  # genre-only matches are weak evidence
 PRIOR_WARM_WEIGHT = 1.0  # alpha for a user we know well
 PRIOR_COLD_WEIGHT = 2.0  # alpha for a brand-new user (lean on quality and popularity)
+# hybrid-v8 checked 4 and 8 (ml-32m s2): MovieLens cold users (5 ratings) got their NDCG back
+# (4: -3%, 8: +12% vs v7), but onboarding-only users' stated genres lost to the prior (fixture
+# horror fan's top 3 turned mostly non-horror even at 2.5) and the local variety gain shrank.
 PRIOR_HALF_SIGNALS = 10.0  # alpha halfway between cold and warm at this many signals
 REJECTED_SCORE = 1.0
 FILL_UNSET = True  # see _fill_unset
@@ -150,6 +156,18 @@ ALIKE_RATING_COSINE = 0.3
 
 # ---- lists ---------------------------------------------------------------------------------
 DIVERSITY = 0.5  # MMR penalty per unit of genre overlap with an already-picked movie
+# "For you" temperature (hybrid-v8): Gumbel noise of this scale (score points) is added to the
+# scores used for picking, so each request draws a fresh mix of strong matches instead of the
+# same top 20 (sampling roughly in proportion to exp(score / T)). core-api caches a user's list for
+# 30 minutes, so it changes about that often and pages stay consistent. Served via
+# get_recommender(); the constructor default is 0 so tests and offline evaluation stay
+# deterministic. Group lists are never sampled. Local accounts, 2026-12-10 (two draws, top 20):
+#   T     shared between visits   mean predicted score vs the best list
+#   0.25  61%                     -0.19
+#   0.3   53%                     -0.29   <- served
+#   0.5   27%                     -0.95
+#   1.0    4%                     -2.56
+FOR_YOU_TEMPERATURE = 0.3
 MMR_POOL = 200  # re-rank only the best N
 NO_POOL_LIMIT = 2000  # with no candidate pool, rank the N best-known movies
 CALIBRATION_POOL = 1500
@@ -241,8 +259,14 @@ class ContentRecommender:
         tastes: TasteStore | None = None,
         ratings: RatingsSource | None = None,
         friends: FriendSource | None = None,
+        temperature: float = 0.0,
+        rng: np.random.Generator | None = None,
     ) -> None:
         self.catalog = catalog
+        self.temperature = temperature  # "For you" sampling; see FOR_YOU_TEMPERATURE
+        # A fixed generator for tests; None = a fresh one per request (Generators aren't
+        # thread-safe and requests run on a thread pool).
+        self.rng = rng
         self.tastes = tastes or NullTasteStore()
         self.ratings = ratings or StaticSource(None)
         self.friends = friends or StaticFriendSource(None)
@@ -516,7 +540,7 @@ class ContentRecommender:
         data = self.friends.data()
         trust = data.user_trust(req.user_id) if data is not None else None
         scored = self.score(req.vector, taste, movies, friend_trust=trust)
-        picks = _mmr(scored, req.k)
+        picks = _mmr(scored, req.k, self._sampled(scored, taste))
         titles = self._titles(scored, picks)
         return UserRecommendationResponse(
             results=[
@@ -528,6 +552,18 @@ class ContentRecommender:
                 for i in picks
             ]
         )
+
+    def _sampled(self, scored: Scored, taste: UserTaste) -> np.ndarray | None:
+        """Scores plus Gumbel(0, temperature) noise for picking, or None at temperature 0.
+        Rejected movies get none, so noise can never lift one; returned scores stay un-noised."""
+        if self.temperature <= 0 or not scored.movies:
+            return None
+        rng = self.rng or np.random.default_rng()
+        noise = rng.gumbel(0.0, self.temperature, len(scored.movies))
+        rejected = taste.disliked | taste.dismissed
+        if rejected:
+            noise[[m.movie_id in rejected for m in scored.movies]] = 0.0
+        return scored.predicted + noise
 
     def _titles(self, scored: Scored, picks: list[int]) -> dict[int, str]:
         ids = {scored.best_match[i] for i in picks if scored.best_match[i] is not None}
@@ -707,15 +743,17 @@ def _recency(created_at: datetime, newest: datetime | None) -> float:
     return max(MIN_RATING_WEIGHT, 0.5 ** (age_days / RATING_HALF_LIFE_DAYS))
 
 
-def _mmr(scored: Scored, k: int) -> list[int]:
+def _mmr(scored: Scored, k: int, values: np.ndarray | None = None) -> list[int]:
     """Greedy re-rank of the best MMR_POOL: score minus DIVERSITY * the largest genre overlap
-    (Jaccard) with an earlier pick. Vectorised; ties go to the higher-ranked movie."""
-    order = np.argsort(-scored.predicted, kind="stable")[:MMR_POOL]
+    (Jaccard) with an earlier pick. Vectorised; ties go to the higher-ranked movie. `values`
+    replaces the scores used for picking (the temperature-sampled ones); default: predicted."""
+    ranking = scored.predicted if values is None else values
+    order = np.argsort(-ranking, kind="stable")[:MMR_POOL]
     if order.size == 0:
         return []
     genres = np.stack([scored.movies[i].vector[: len(GENRE_IDS)] > 0 for i in order]).astype(float)
     sizes = genres.sum(axis=1)
-    values = scored.predicted[order]
+    values = ranking[order]
     max_overlap = np.zeros(order.size)
     available = np.ones(order.size, dtype=bool)
     picks: list[int] = []

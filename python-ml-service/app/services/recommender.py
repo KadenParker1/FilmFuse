@@ -1,6 +1,6 @@
 """Recommender interface, the shared vector layout, and the model the service runs.
 
-The live model is `hybrid-v7` (`app/services/content_recommender.py`: content scoring blended
+The live model is `hybrid-v8` (`app/services/content_recommender.py`: content scoring blended
 with `app/services/collaborative.py`'s kNN + iALS, plus the friend signal in `social.py`; see
 docs/recommender-review.md). To try another
 model, implement every method of `Recommender` and return it from `get_recommender()`.
@@ -131,13 +131,18 @@ def _take(candidates: list[int], exclude: list[int], k: int) -> list[int]:
 
 @lru_cache
 def get_recommender() -> Recommender:
-    """hybrid-v7 (content + kNN/iALS blend + friends), reading movies, taste, all ratings and the
+    """hybrid-v8 (content + kNN/iALS blend + friends), reading movies, taste, all ratings and the
     friend graph through ML_DATABASE_URL when it is set. Without it the catalog is empty and the
     model keeps core-api's pool order (still never errors)."""
     from app.core.config import database_url
     from app.services.catalog import InMemoryCatalog, PostgresCatalog, PostgresTasteStore
     from app.services.collaborative import PostgresRatingsSource
-    from app.services.content_recommender import CF_MODEL, CF_MODELS, ContentRecommender
+    from app.services.content_recommender import (
+        CF_MODEL,
+        CF_MODELS,
+        FOR_YOU_TEMPERATURE,
+        ContentRecommender,
+    )
 
     url = database_url()
     if url:
@@ -145,6 +150,10 @@ def get_recommender() -> Recommender:
 
         ratings = PostgresRatingsSource(url, factory=CF_MODELS.get(CF_MODEL))
         return ContentRecommender(
-            PostgresCatalog(url), PostgresTasteStore(url), ratings, PostgresFriendSource(url)
+            PostgresCatalog(url),
+            PostgresTasteStore(url),
+            ratings,
+            PostgresFriendSource(url),
+            temperature=FOR_YOU_TEMPERATURE,
         )
     return ContentRecommender(InMemoryCatalog([]))

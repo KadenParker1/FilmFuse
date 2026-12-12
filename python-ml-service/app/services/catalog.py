@@ -52,15 +52,17 @@ class MovieFeatures:
 # Votes needed before a movie's own average outweighs the catalog mean (Bayesian average).
 TMDB_PRIOR_VOTES = 300
 QUALITY_WEIGHT = 0.6  # per point of shrunk vote average above the catalog mean
-POPULARITY_WEIGHT = 8.0  # slope across the catalog-wide popularity percentile (-0.5 .. +0.5)
+POPULARITY_WEIGHT = 1.0  # slope across the catalog-wide popularity percentile (-0.5 .. +0.5)
 # Obscurity penalty: films outside the most popular HEAD_PERCENTILE of the catalog lose up to
-# OBSCURITY_PENALTY points, growing the further out they are. Inside the head it is 0, so among
-# films people know, taste decides. The offline eval rewards pushing obscure films down
-# heavily; core-api's pool is already mostly the popular head, where the slope adds ~0.1
-# points and taste decides. Tuned on the MovieLens harness (2026-11-18): NDCG@10 ties the
-# popularity baseline, hit rate beats it.
+# OBSCURITY_PENALTY points, growing the further out they are. Off since hybrid-v8 (2026-12-10).
+# It was 30 with popularity 8, tuned on the whole MovieLens catalogue (2026-11-18). But almost all
+# of core-api's 10k pool lies outside the top 0.5% of TMDB popularity, so the penalty hit nearly
+# every candidate and outweighed taste ~6.5x (prior spread 8.5 points vs taste 1.3): everyone got
+# the same famous films. On the production-like pool, removing it ties MovieLens NDCG@10 / hit
+# rate (eval/experiments/leaderboard-v4.jsonl, prior-obs0-pop1) and doubles the distinct films
+# served to the local accounts (804 -> 1,475 over 319 users x 20).
 HEAD_PERCENTILE = 0.995
-OBSCURITY_PENALTY = 30.0
+OBSCURITY_PENALTY = 0.0
 
 
 class _PriorModel:
